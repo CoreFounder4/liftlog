@@ -714,7 +714,10 @@
 
   label.field { display: flex; flex-direction: column; gap: 6px; }
   .label { color: var(--muted); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
-  input[type="text"] {
+  #open-storage { cursor: pointer; }
+  .storage-hint { color: var(--muted); font-size: 14px; }
+  .backup-sheet { max-height: 90vh; overflow-y: auto; }
+  input[type="text"], input[type="password"] {
     background: var(--field); color: var(--fg); border: 1px solid var(--line);
     border-radius: 10px; padding: 12px; font-size: 16px;
   }
@@ -983,7 +986,6 @@
   <div class="bar">
     <h1>Training</h1>
     <div class="bar-actions">
-    <button class="icon-btn" id="backup-btn" aria-label="Daten sichern oder wiederherstellen" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg></button>
     </div>
   </div>
   <div class="plan-section">
@@ -1014,6 +1016,11 @@
     <li class="setting-row">
       <label class="setting-name" for="set-auto">Automatisch steigern</label>
       <input type="checkbox" class="switch" id="set-auto" role="switch">
+    </li>
+    <li class="setting-row" id="open-storage" role="button" tabindex="0">
+      <span class="setting-name">Speicher</span>
+      <span class="storage-hint" id="storage-hint"></span>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </li>
   </ul>
 </section>
@@ -1378,10 +1385,18 @@
 
 <div class="overlay" id="backup-dialog" hidden>
   <div class="sheet confirm-sheet backup-sheet" role="dialog" aria-modal="true" aria-labelledby="backup-title">
-    <h2 id="backup-title">Daten</h2>
-    <p class="dialog-sub">Deine Daten liegen nur auf diesem Gerät. Sichere sie ab und zu als Datei, zum Beispiel in iCloud Drive.</p>
-    <button class="save-sheet-btn" id="backup-save">Daten sichern</button>
-    <label class="confirm-btn backup-restore" for="backup-file">Daten wiederherstellen</label>
+    <h2 id="backup-title">Speicher</h2>
+    <p class="dialog-sub">Deine Daten liegen auf diesem Gerät. Die automatische Sicherung legt sie zusätzlich in ein privates GitHub-Repository.</p>
+    <div class="label">Automatische Sicherung</div>
+    <p class="backup-msg" id="auto-status" aria-live="polite"></p>
+    <label class="field"><span class="label">Repository (Besitzer/Name)</span><input type="text" id="gh-repo" placeholder="CoreFounder4/liftlog-daten" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></label>
+    <label class="field"><span class="label">Token (nur dieses Repository)</span><input type="password" id="gh-token" placeholder="github_pat_…" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+    <button class="save-sheet-btn" id="gh-save">Speichern und jetzt sichern</button>
+    <button class="confirm-btn" id="gh-load">Aus Repository laden</button>
+    <button class="text-btn" id="gh-off">Automatische Sicherung ausschalten</button>
+    <div class="label">Datei</div>
+    <button class="confirm-btn" id="backup-save">Daten als Datei sichern</button>
+    <label class="confirm-btn backup-restore" for="backup-file">Daten aus Datei laden</label>
     <input type="file" id="backup-file" accept="application/json,.json" hidden>
     <p class="backup-msg" id="backup-msg" aria-live="polite"></p>
     <button class="text-btn" id="backup-close">Schließen</button>
@@ -1787,6 +1802,7 @@
     storeWorkoutData();
     session.data = data;
     try { kv.setItem(SESS_KEY, JSON.stringify(sessions)); } catch (e) {}
+    try { autoBackup(true); } catch (e) {}
     return { plan, data, at: session.at, dur: session.dur };
   }
   const TREND_SVG = {
@@ -4730,7 +4746,106 @@
       setTimeout(() => { if (w.scrollTop + w.clientHeight < w.scrollHeight - 2) w.scrollTop = w.scrollHeight; }, 600);
     });
   })();
-  if (!window.claude) $('backup-btn').hidden = false;
+  // ---- Automatische Sicherung in ein privates GitHub-Repository ----
+  // Zugangsdaten und Status sind reine Gerätedaten (nicht in KV_KEYS), landen also nie in der Sicherung selbst.
+  const GH_KEY = 'gym-gh-config', GH_STATUS_KEY = 'gym-gh-status', GH_FILE = 'liftlog-sicherung.json';
+  const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const ghCfg = () => lsGet(GH_KEY, null);
+  function buildBackup() {
+    const data = { app: 'Liftlog', version: 1, schema: SCHEMA_VERSION, savedAt: new Date().toISOString(), data: {} };
+    KV_KEYS.forEach(k => { const v = kv.getItem(k); if (v != null) data.data[k] = v; });
+    return data;
+  }
+  const b64 = s => btoa(unescape(encodeURIComponent(s)));
+  const unb64 = s => decodeURIComponent(escape(atob(s.replace(/\n/g, ''))));
+  function ghFetch(cfg, method, body) {
+    return fetch('https://api.github.com/repos/' + cfg.repo + '/contents/' + GH_FILE, {
+      method,
+      headers: { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json' },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: 'no-store'
+    });
+  }
+  let autoBusy = false;
+  async function autoBackup(force) {
+    const cfg = ghCfg();
+    if (!cfg || !cfg.repo || !cfg.token || autoBusy) return;
+    const st = lsGet(GH_STATUS_KEY, {});
+    // Höchstens einmal pro Stunde, außer nach einem Training oder auf Knopfdruck.
+    if (!force && st.ok && Date.now() - st.at < 3600000) return;
+    autoBusy = true;
+    try {
+      let sha;
+      const g = await ghFetch(cfg, 'GET');
+      if (g.ok) sha = (await g.json()).sha;
+      else if (g.status !== 404) throw new Error(g.status === 401 || g.status === 403 ? 'Token ungültig oder ohne Schreibrecht' : 'GitHub-Fehler ' + g.status);
+      const p = await ghFetch(cfg, 'PUT', { message: 'Sicherung ' + new Date().toISOString(), content: b64(JSON.stringify(buildBackup())), sha });
+      if (!p.ok) throw new Error(p.status === 404 ? 'Repository nicht gefunden' : p.status === 401 || p.status === 403 ? 'Token ungültig oder ohne Schreibrecht' : 'GitHub-Fehler ' + p.status);
+      lsSet(GH_STATUS_KEY, { ok: true, at: Date.now() });
+    } catch (e) {
+      lsSet(GH_STATUS_KEY, { ok: false, at: Date.now(), msg: e && e.message === 'Failed to fetch' ? 'Keine Verbindung' : (e && e.message) || 'Unbekannter Fehler', last: st.last || (st.ok ? st.at : 0) });
+    }
+    autoBusy = false;
+    renderAutoStatus();
+  }
+  function fmtAt(t) { const d = new Date(t); return d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); }
+  function renderAutoStatus() {
+    const cfg = ghCfg(), st = lsGet(GH_STATUS_KEY, null);
+    let txt, hint;
+    if (!cfg) { txt = 'Aus. Trage Repository und Token ein.'; hint = 'Aus'; }
+    else if (!st) { txt = 'Noch keine Sicherung gemacht.'; hint = 'Ein'; }
+    else if (st.ok) { txt = 'Zuletzt gesichert: ' + fmtAt(st.at) + '.'; hint = 'Ein'; }
+    else { txt = 'Fehlgeschlagen: ' + st.msg + (st.last ? ' (letzte erfolgreiche Sicherung: ' + fmtAt(st.last) + ')' : '') + '.'; hint = 'Fehler'; }
+    $('auto-status').textContent = txt;
+    $('storage-hint').textContent = hint;
+    $('gh-off').hidden = !cfg;
+  }
+  function openStorage() {
+    const cfg = ghCfg();
+    $('gh-repo').value = cfg ? cfg.repo : '';
+    $('gh-token').value = '';
+    $('gh-token').placeholder = cfg ? 'Token gespeichert (zum Ändern neu eingeben)' : 'github_pat_…';
+    $('backup-msg').textContent = lastBackupText();
+    renderAutoStatus();
+    $('backup-dialog').hidden = false;
+  }
+  $('open-storage').addEventListener('click', openStorage);
+  $('open-storage').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openStorage(); } });
+  $('gh-save').addEventListener('click', async () => {
+    const old = ghCfg();
+    const repo = $('gh-repo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '').replace(/\.git$/, '');
+    const token = $('gh-token').value.trim() || (old && old.token) || '';
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !token) { $('auto-status').textContent = 'Bitte Repository (Besitzer/Name) und Token eintragen.'; return; }
+    lsSet(GH_KEY, { repo, token });
+    $('auto-status').textContent = 'Sichere …';
+    await autoBackup(true);
+  });
+  $('gh-off').addEventListener('click', () => {
+    try { localStorage.removeItem(GH_KEY); localStorage.removeItem(GH_STATUS_KEY); } catch (e) {}
+    $('gh-repo').value = ''; $('gh-token').value = '';
+    renderAutoStatus();
+  });
+  $('gh-load').addEventListener('click', async () => {
+    const cfg = ghCfg();
+    if (!cfg) { $('auto-status').textContent = 'Erst Repository und Token eintragen.'; return; }
+    $('auto-status').textContent = 'Lade …';
+    try {
+      const g = await ghFetch(cfg, 'GET');
+      if (!g.ok) throw new Error(g.status === 404 ? 'Keine Sicherung im Repository gefunden' : g.status === 401 || g.status === 403 ? 'Token ungültig' : 'GitHub-Fehler ' + g.status);
+      const meta = await g.json();
+      let txt = meta.content ? unb64(meta.content) : null;
+      if (!txt) { // Dateien über 1 MB liefert die API ohne Inhalt
+        const r = await fetch(meta.download_url || ('https://api.github.com/repos/' + cfg.repo + '/contents/' + GH_FILE), { headers: { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
+        if (!r.ok) throw new Error('GitHub-Fehler ' + r.status);
+        txt = await r.text();
+      }
+      renderAutoStatus();
+      importBackupText(txt);
+    } catch (e) { $('auto-status').textContent = 'Laden fehlgeschlagen: ' + (e && e.message === 'Failed to fetch' ? 'Keine Verbindung' : e.message) + '.'; }
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { autoBackup(false); } catch (e) {} } });
+  setTimeout(() => { try { autoBackup(false); renderAutoStatus(); } catch (e) {} }, 3000);
   function lastBackupText() {
     let t = null;
     try { t = parseInt(localStorage.getItem('gym-last-backup'), 10) || null; } catch (e) {}
@@ -4742,11 +4857,9 @@
     try { localStorage.setItem('gym-last-backup', String(Date.now())); } catch (e) {}
     $('backup-msg').textContent = 'Sicherung erstellt.';
   }
-  $('backup-btn').addEventListener('click', () => { $('backup-msg').textContent = lastBackupText(); $('backup-dialog').hidden = false; });
   $('backup-close').addEventListener('click', () => { $('backup-dialog').hidden = true; });
   $('backup-save').addEventListener('click', async () => {
-    const data = { app: 'Liftlog', version: 1, schema: SCHEMA_VERSION, savedAt: new Date().toISOString(), data: {} };
-    KV_KEYS.forEach(k => { const v = kv.getItem(k); if (v != null) data.data[k] = v; });
+    const data = buildBackup();
     const d = new Date();
     const name = `liftlog-sicherung-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
@@ -4760,14 +4873,11 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     markBackup();
   });
-  $('backup-file').addEventListener('change', e => {
-    const f = e.target.files && e.target.files[0];
-    if (!f) return;
-    const reader = new FileReader();
-    reader.onload = () => {
+  function importBackupText(text) {
+    {
       let obj = null;
-      try { obj = JSON.parse(reader.result); } catch (err) {}
-      if (!obj || obj.app !== 'Liftlog' || !obj.data) { $('backup-msg').textContent = 'Diese Datei ist keine Liftlog-Sicherung.'; return; }
+      try { obj = JSON.parse(text); } catch (err) {}
+      if (!obj || obj.app !== 'Liftlog' || !obj.data) { $('backup-msg').textContent = 'Das ist keine Liftlog-Sicherung.'; $('auto-status').textContent = 'Das ist keine Liftlog-Sicherung.'; return; }
       $('backup-dialog').hidden = true;
       pendingDelete = () => {
         try {
@@ -4782,7 +4892,13 @@
       };
       $('confirm-title').textContent = 'Aktuelle Daten durch die Sicherung ersetzen?';
       showConfirm();
-    };
+    }
+  }
+  $('backup-file').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => importBackupText(reader.result);
     reader.readAsText(f);
     e.target.value = '';
   });
