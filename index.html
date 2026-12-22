@@ -1,13 +1,14 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<title>Liftlog</title>
+<title>Liftlog v2</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Liftlog">
 <meta name="theme-color" content="#000000">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="claude:viewport-fit-sides" content="cover">
+
 <style>
   /* Layout: Menü mit Plus oben rechts; Plus öffnet "Neuer Plan"; "Übung hinzufügen" öffnet ein kleineres Auswahlfenster */
   :root {
@@ -27,6 +28,37 @@
     color-scheme: dark;
   }
   html, body { height: 100%; overscroll-behavior: none; }
+  /* Unterer Sicherheitsabstand wird von Tab-Leiste, Editor, Training und Zahlenfeld selbst berücksichtigt – nicht doppelt zählen */
+  :root { --hx: 0px; --hb: 0px; padding-bottom: 0; }
+  /* Keine Textmarkierung, außer in echten Eingabefeldern */
+  html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; }
+  /* In der Claude-App ist die Seite so hoch wie der Bildschirm, beginnt aber unter der oberen Leiste: unten ragt sie um --hx heraus. Alles am unteren Rand wird um --hx angehoben. */
+  /* --hb = Home-Indikator-Bereich: Leisten reichen bis ganz nach unten und polstern ihn innen auf, statt einen schwarzen Streifen zu lassen */
+  .tabs, .keypad { bottom: calc(var(--hx) - var(--hb)) !important; }
+  .tabs { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--hb)) !important; }
+  .keypad { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + max(4px, var(--hb) - 18px)) !important; }
+  .overlay { bottom: calc(var(--hx) - var(--hb)) !important; }
+  .overlay.popover.bottom-sheet .sheet { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px) + var(--hb)) !important; }
+  body.kp-dialog .overlay.popover.bottom-sheet .sheet { padding-bottom: 14px !important; }
+  #new-dialog .sheet.nd-full { bottom: var(--hx) !important; }
+  #workout { bottom: calc(var(--hx) - var(--hb)) !important; }
+  .to-bottom { bottom: calc(16px + env(safe-area-inset-bottom, 0px) + var(--hx)) !important; }
+  .sticky-foot { bottom: var(--hx) !important; }
+  /* Der angehobene Rand unten (Home-Bildschirm-App) ist immer undurchsichtig und liegt über allem, nichts scheint dort durch */
+  html::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--hx) - var(--hb)); background: var(--bg); z-index: 100000; pointer-events: none; }
+  /* Hauptmenü */
+  .menu-nav { display: flex; flex-direction: column; }
+  .menu-nav-item { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: none; border: 0; border-bottom: 2px solid var(--div-2); color: var(--fg); font-size: 19px; font-weight: 700; padding: 20px 0; cursor: pointer; text-align: left; }
+  .menu-nav-item .nav-right { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 17px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .menu-sub { display: flex; flex-direction: column; gap: 16px; }
+  .menu-sub-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+  .menu-sub-bar .left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .menu-sub-bar h1 { margin: 0; font-size: 22px; font-weight: 700; }
+  #split-list, #plan-list { padding-left: 0 !important; }
+  #plan-list .plan-name { font-weight: 600 !important; color: var(--fg) !important; }
+  .chev-btn { display: none !important; }
+  .sticky-foot::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--hx); background: var(--bg); }
   body {
     background: var(--bg);
     color: var(--fg);
@@ -218,10 +250,14 @@
   #confirm .sheet, #quit-dialog .sheet, #start-dialog .sheet, #finish-dialog .sheet { bottom: 0; gap: 16px; }
   #confirm .confirm-actions, #quit-dialog .confirm-actions, #start-dialog .confirm-actions, #finish-dialog .confirm-actions { width: 100%; max-width: 480px; margin-inline: auto; }
   .set-head > span { min-width: 0; }
+  .set-head .reps-head { grid-column: 3 / -1; }
+  .set-head .w-head { letter-spacing: 0; }
   .rep-range { white-space: nowrap; display: inline-block; }
   .exmenu-info strong { color: var(--fg); font-variant-numeric: tabular-nums; }
   .workout-ex { display: flex; flex-direction: column; gap: 8px; }
-  .set-row { display: grid; grid-template-columns: 44px 1fr 1fr; gap: 8px; align-items: center; }
+  .set-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr) 42px; gap: 8px; align-items: center; }
+  .set-trend { width: 42px; height: 42px; box-sizing: border-box; display: grid; place-items: center; background: var(--field); border: 1px solid var(--line); border-radius: 10px; }
+  .set-trend svg { width: 20px; height: 20px; }
   .set-head { color: var(--muted); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
   .set-num { color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
   .cal-head {
@@ -373,7 +409,7 @@
     margin-bottom: -16px;
   }
   .sticky-foot .save-sheet-btn { margin-top: 0; }
-  #summary { min-height: 100%; box-sizing: border-box; }
+  #summary { min-height: 100%; box-sizing: border-box; padding-bottom: calc(16px + var(--hx)); }
   body.kp-open .sticky-foot { position: static; }
   .to-bottom {
     position: fixed; z-index: 11;
@@ -396,9 +432,12 @@
   .sum-sets .empty-val { color: var(--muted); font-weight: 400; }
   .sum-sets .v .old { color: var(--muted); font-weight: 400; }
   .sum-sets .v .to { color: var(--muted); font-weight: 400; margin: 0 5px; }
+  .sum-sets .v.has-old { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+  .sum-sets .v.has-old .old { justify-self: end; }
+  .sum-sets .v.has-old .new { justify-self: start; }
   .sum-sets .trend { display: flex; justify-content: center; align-items: center; }
   .sum-sets .trend svg { width: 18px; height: 18px; }
-  .trend.up { color: var(--good); } .trend.down { color: var(--danger); } .trend.same { color: var(--fg); }
+  .trend.up { color: var(--good); } .trend.down { color: var(--danger); } .trend.same { color: var(--fg); } .sum-sets .trend.none { color: var(--fg); }
   .tab {
     display: flex; flex-direction: column; align-items: center; gap: 4px;
     padding: 10px 4px 8px; background: none; border: 0; color: var(--muted);
@@ -406,7 +445,7 @@
   }
   .tab svg { width: 24px; height: 24px; }
   .tab.on { color: var(--fg); font-weight: 600; }
-  .tab-screen { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  .tab-screen { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px) + var(--hx)); }
   .set-wrap { position: relative; overflow: hidden; }
   .no-sets { margin: 0; color: var(--muted); font-size: 14px; }
   .workout-bar { position: sticky; flex-wrap: wrap; touch-action: none; }
@@ -432,24 +471,75 @@
   .mini-label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .mini-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mini-time { color: var(--muted); font-variant-numeric: tabular-nums; }
-  body.has-mini .tab-screen { padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px)); }
-  .set-row input.prev { color: var(--muted); }
+  body.has-mini .tab-screen { padding-bottom: calc(160px + env(safe-area-inset-bottom, 0px) + var(--hx)); }
+  .set-row input.prev { color: var(--fg); }
+  #workout-list > li.workout-ex { border-bottom: 3px solid var(--div-2, var(--line)); }
+  #workout .bar { border-bottom: 3px solid var(--fg); }
+  .set-row input::placeholder { color: color-mix(in srgb, var(--muted) 60%, var(--bg)); opacity: 1; }
+  .set-row input.auto-shown::placeholder { color: transparent; }
+  .set-row input[data-kind="r"], .set-row input[data-kind="w"] { text-align: center; }
+  .set-row input[data-kind="r"].prev { color: var(--muted); }
   .set-row input.go-down {
-    padding-right: 34px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233fb950' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5.5 12.5L12 19l6.5-6.5'/%3E%3C/svg%3E");
+    padding-inline: 30px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5.5 12.5L12 19l6.5-6.5'/%3E%3C/svg%3E");
     background-repeat: no-repeat; background-position: right 10px center; background-size: 18px 18px;
   }
   .set-row input.go-up {
-    padding-right: 34px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233fb950' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5.5 11.5L12 5l6.5 6.5'/%3E%3C/svg%3E");
+    padding-inline: 30px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5.5 11.5L12 5l6.5 6.5'/%3E%3C/svg%3E");
     background-repeat: no-repeat; background-position: right 10px center; background-size: 18px 18px;
   }
   .set-row input.go-up.go-done {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5.5 11.5L12 5l6.5 6.5'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233fb950' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5.5 11.5L12 5l6.5 6.5'/%3E%3C/svg%3E");
   }
   .set-row input.go-down.go-done {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5.5 12.5L12 19l6.5-6.5'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233fb950' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5.5 12.5L12 19l6.5-6.5'/%3E%3C/svg%3E");
   }
+  .w-box { position: relative; display: block; min-width: 0; }
+  .set-row input.auto-shown { color: transparent !important; background-image: none !important; padding-right: 10px; }
+  .auto-view { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 5px; pointer-events: none; font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; padding-inline: 4px; }
+  .auto-view .av-old { color: color-mix(in srgb, var(--muted) 60%, var(--bg)); justify-self: end; }
+  .auto-view .av-new { color: var(--fg); justify-self: start; }
+  .auto-view svg { flex: none; width: .875em; height: .875em; color: var(--muted); }
+  .auto-view.auto svg { color: var(--good); }
+  .auto-view.rep-hist { display: flex; justify-content: center; gap: 4px; padding-inline: 4px; }
+  .auto-view.rep-hist svg { color: var(--muted); }
+  /* Tastatur: abgerundete Oberkante mit weichem Schatten statt eckigem Block */
+  .keypad { border-top: 0 !important; border-radius: 22px 22px 0 0; background: var(--sheet); box-shadow: 0 -1px 0 color-mix(in srgb, var(--fg) 8%, transparent), 0 -12px 32px rgba(0, 0, 0, .55); }
+  .keypad-inner { padding-top: 14px; }
+  #workout { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px) + var(--hb)); }
+  #key-skip { grid-area: 1 / 2; }
+  .auto-view.rep-hist .av-new, .auto-view.rep-hist .av-old { color: var(--muted); }
+
+  .auto-view.muted .av-new { color: var(--muted); }
+  .orm-vals { display: flex; align-items: baseline; gap: 10px; flex: none; font-variant-numeric: tabular-nums; }
+  .orm-vals b { font-size: 17px; color: var(--fg); }
+  .orm-vals .orm-est { color: var(--muted); font-size: 15px; }
+  #orm-dialog { z-index: 18; }
+  #orm-dialog .sheet { max-width: 480px; gap: 12px; }
+  .orm-chart svg { width: 100%; height: auto; display: block; }
+  .orm-chart .g { stroke: var(--line); stroke-width: 1; }
+  .orm-chart .t { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .orm-chart .est { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 5 4; }
+  .orm-chart .est-dot { fill: var(--muted); }
+  .orm-chart .real { fill: none; stroke: var(--fg); stroke-width: 2; }
+  .orm-chart .real-dot { fill: var(--fg); }
+  .orm-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .orm-form input[type="date"] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; min-height: 46px; text-align: left; }
+  .orm-form input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+  #orm-dialog input.active { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); outline: none; }
+  #orm-dialog input[readonly] { cursor: pointer; caret-color: transparent; }
+  .orm-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .orm-form input { width: 100%; box-sizing: border-box; background: var(--field); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 16px; font-family: inherit; }
+  .orm-form .orm-date { grid-column: 1 / -1; }
+  #orm-dialog .save-sheet-btn { margin-top: 0; }
+  .orm-entries li.orm-row { position: relative; overflow: hidden; padding: 0; border-bottom: 1px solid var(--line); }
+  .orm-entries li.orm-row:last-child { border-bottom: 0; }
+  .orm-entries .orm-content { display: flex; align-items: center; gap: 10px; padding: 12px 0; background: var(--sheet); font-variant-numeric: tabular-nums; }
+  .orm-entries .trash { top: calc(50% - 18px); bottom: auto; height: 36px; width: 64px; }
+  .orm-entries .d { color: var(--muted); flex: none; width: 88px; }
+  .orm-entries .v { flex: 1; min-width: 0; }
+  .orm-entries .e { color: var(--muted); flex: none; }
   .settings-list { margin-top: 8px; }
   .setting-row { display: flex; align-items: center; gap: 16px; padding: 14px 0; }
   .setting-name { flex: 1; min-width: 0; font-weight: 600; cursor: pointer; }
@@ -473,7 +563,8 @@
   .list li.ex-swipe.lifting { overflow: visible; }
   .list li.lifting > .trash, #workout-list.collapsed .ex-swipe > .trash { display: none; }
   .list li.ex-swipe.lifting .ex-body { background: var(--sheet); border-radius: 10px; padding-inline: 12px; margin-inline: -12px; box-shadow: 0 8px 24px var(--scrim); }
-  .set-row input.active { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
+  .set-row input, .set-row input:focus, .set-row input:focus-visible { outline: none !important; }
+  .set-row input.active { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
   .set-row input { cursor: pointer; caret-color: transparent; }
   body.kp-open #workout { padding-bottom: 340px; }
   .keypad {
@@ -532,7 +623,7 @@
   }
   .key:active { background: var(--line); }
   .key:disabled { color: var(--line); cursor: default; }
-  .set-row input { min-width: 0; width: 100%; box-sizing: border-box; padding: 10px; font-variant-numeric: tabular-nums; }
+  .set-row input { min-width: 0; width: 100%; height: 42px; box-sizing: border-box; padding: 10px; font-variant-numeric: tabular-nums; }
   .empty { color: var(--muted); margin: 0; }
   .plan-section { display: flex; flex-direction: column; }
   .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; background: none; border: 0; border-bottom: 2px solid var(--div-2); color: var(--fg); font-size: 18px; font-weight: 700; padding: 10px 0; cursor: pointer; text-align: left; }
@@ -560,7 +651,8 @@
   #new-dialog .sheet.nd-grow { border-color: transparent; }
   #editor.nd-in, #new-dialog .sheet.nd-in > * { animation: nd-fade .18s ease; }
   #new-dialog .sheet.nd-full { position: fixed; inset: 0; width: auto; max-width: none; height: auto; border: 0; border-radius: 0; background: var(--bg); overflow-y: auto;
-    padding: calc(16px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+    padding: calc(16px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   #new-dialog .sheet.nd-full > * { width: 100%; max-width: 640px; margin-inline: auto; box-sizing: border-box; }
   #new-dialog .sheet.nd-full::before { display: none; }
   #new-dialog .sheet.nd-full #nd-close { display: grid; }
@@ -660,16 +752,15 @@
   #editor-title { flex: none; max-width: calc(100% - 104px); text-align: center; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .editor-bar #editor-back { position: absolute; left: 0; top: 50%; transform: translateY(-50%); }
   .editor-bar .bar-actions { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
-  #editor { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  #editor { min-height: 100%; box-sizing: border-box; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px) + var(--hx)); }
   #editor .editor-save { margin-top: auto; flex: none; }
-  .grow-bg { position: fixed; left: 0; right: 0; bottom: 0; background: var(--sheet); border-radius: 18px 18px 0 0; z-index: 30; pointer-events: none; }
   .icon-btn.small { width: 36px; height: 36px; font-size: 24px; }
-  .new-ex { display: flex; gap: 8px; padding-block: 8px; flex-wrap: wrap; }
-  .new-ex input { flex: 1; min-width: 0; }
+  #newex-dialog { z-index: 25; }
+  .newex-sheet input { width: 100%; box-sizing: border-box; }
+  .newex-sheet .new-ex-hint { margin-top: -8px; }
+  #newex-dialog .confirm-btn:disabled { opacity: .4; cursor: default; }
   .new-ex-hint { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 13px; }
   .danger-text-btn { display: block; width: 100%; margin-top: 24px; padding: 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--danger); font-size: 16px; font-weight: 600; cursor: pointer; }
-  .new-ex input { flex: 1; min-width: 0; }
-  .new-ex .confirm-btn:disabled { color: var(--muted); cursor: default; }
   .search-row { display: flex; gap: 8px; align-items: center; margin-block: 6px; }
   .search { position: relative; flex: 1; min-width: 0; }
   .filter-btn {
@@ -692,7 +783,8 @@
     -webkit-appearance: none; appearance: none;
   }
   .no-results { padding-block: 12px; }
-  #picker .sheet { height: min(600px, 85vh); height: min(600px, 85dvh); box-sizing: border-box; }
+  #picker { padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); }
+  #picker .sheet { height: 100%; max-height: none; box-sizing: border-box; }
   #ex-list { flex: 1; min-height: 0; overflow-y: auto; }
   #picker .save-sheet-btn { flex: none; }
   .pick-main { display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; }
@@ -701,7 +793,7 @@
   .group-chips .chip { padding: 7px 4px; font-size: 14px; text-align: center; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .group-head { margin: 12px 0 2px; }
   .group-head:first-child { margin-top: 2px; }
-  .pick-row.on { background: var(--field); border-radius: 10px; border-bottom-color: transparent; box-shadow: inset 0 0 0 2px var(--fg); padding-inline: 12px; }
+  .pick-row.on { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
   .pick-row.added { cursor: pointer; }
   .pick-row.added .pick-name { color: var(--fg); }
   .pick-row:not(.on):not(.added) .pick-check { opacity: 0; }
@@ -712,20 +804,22 @@
   .pick-actions .confirm-btn:not(:disabled) { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 700; }
   .pick-actions .confirm-btn:not(:disabled) + .save-sheet-btn { background: var(--field); color: var(--fg); border: 1px solid var(--line); font-weight: 600; }
   .pick-actions .confirm-btn:disabled { opacity: .4; }
-  .pick-main > .search { flex: none; }
+  .pick-main > .search-row { flex: none; margin-block: 0; }
+  #ex-list .pick-row.create-row .pick-check { opacity: 1; background: var(--fg); border-color: var(--fg); color: var(--bg); }
   #pick-review .pick-actions .confirm-btn { background: var(--field); color: var(--fg); border-color: var(--line); font-weight: 400; }
   #pick-review .pick-actions .save-sheet-btn { background: var(--fg); color: var(--bg); border: 0; font-weight: 700; }
   .review-title { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
   .review-content { background: var(--sheet); padding-block: 16px; }
   #review-list { flex: 1; overflow-y: auto; min-height: 0; }
   #ex-list, #review-list { padding-right: 14px; margin-right: -6px; }
-  .pick-row { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--fg); font-size: 16px; text-align: left; padding: 14px 2px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .pick-row { width: 100%; background: var(--field); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; color: var(--fg); font-size: 16px; text-align: left; padding: 13px 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; -webkit-tap-highlight-color: transparent; }
+  .pick-row:active { background: var(--line); }
   .pick-check { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .pick-row.on .pick-check { border-color: var(--fg); color: var(--fg); background: none; }
   .pick-row.added .pick-check { background: var(--fg); border-color: var(--fg); color: var(--bg); }
   .pick-row.on .pick-name { font-weight: 600; }
   .pick-tray { display: flex; flex-direction: column; gap: 6px; padding-block: 4px 8px; border-bottom: 1px solid var(--line); }
-  #picker .sheet { width: min(380px, calc(100vw - 32px)); min-width: 0; }
+  #picker .sheet { width: min(640px, 100%); min-width: 0; }
   .pick-tray, .pick-chips { min-width: 0; max-width: 100%; }
   .pick-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
   .pick-chips .chip-wrap { flex: none; }
@@ -749,6 +843,138 @@
     background: var(--fg); color: var(--bg); font-size: 16px; font-weight: 700; cursor: pointer;
   }
   .exercise input { width: 22px; height: 22px; accent-color: var(--fg); }
+
+  /* Alle Handygrößen: keine Schrift-Aufblähung im Querformat, kein Doppeltipp-Zoom auf Bedienelementen */
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  button, .switch, .set-row input, .tab { touch-action: manipulation; }
+  /* Platz unter dem Training richtet sich nach der echten Höhe des Zahlenfelds (inkl. Home-Indikator) */
+  body.kp-open #workout { padding-bottom: calc(var(--kp-h, 340px) + 16px); }
+  /* Dialoge nie höher als der Bildschirm (Querformat, kleine Handys) */
+  .overlay:not(.popover) > .sheet:not(.nd-full) { max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
+  .overlay:not(.popover) { padding-top: max(16px, env(safe-area-inset-top, 0px)); padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
+
+  /* Sehr schmale Handys (z. B. iPhone SE 1. Gen., Galaxy Fold außen) */
+  @media (max-width: 359px) {
+    body { padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+    .tabs { padding-left: max(4px, env(safe-area-inset-left, 0px)); padding-right: max(4px, env(safe-area-inset-right, 0px)); }
+    .tab { font-size: 11px; padding-inline: 0; }
+    .bar h1 { font-size: 20px; }
+    .set-row { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) 42px; gap: 6px; }
+    .set-head { font-size: 10.5px; letter-spacing: .02em; }
+    .keypad { padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
+    .keypad-bar { gap: 6px; }
+    .step-keys, .right-keys { gap: 6px; }
+    .keypad-bar .step-key, .keypad-bar .key.take-key { min-width: 0; flex: 1; padding-inline: 4px; font-size: 22px; }
+    .keypad-bar .step-key.gear { min-width: 0; padding-inline: 4px; }
+    .keypad-bar .del-key { min-width: 0; flex: 1.2; }
+    .right-keys { flex: 0 1 40%; }
+    .keypad-grid { gap: 6px; }
+    .key { height: 50px; }
+  }
+
+  .icon-btn, .icon-btn.small { width: 40px !important; height: 40px !important; flex: none; }
+  .icon-btn svg { width: 18px !important; height: 18px !important; }
+  .edit-btn.star-btn svg { width: 18px; height: 18px; }
+  #day-dialog { overscroll-behavior: contain; }
+  .day-tag { margin: 4px 4px 8px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .workout-ex.ex-away, #finish-workout.ex-away { display: none !important; }
+  @keyframes mini-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+  .mini-workout.mini-in { animation: mini-in .3s ease both; }
+  @media (prefers-reduced-motion: reduce) { .mini-workout.mini-in { animation: none; } }
+  @media not all and (orientation: landscape) and (max-height: 500px) {
+    .keypad-inner { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding-block: 12px 18px; max-width: 560px; }
+    body.kp-open #workout { padding-bottom: calc(var(--kp-h, 340px) + 24px); }
+    #keypad-done.key.done-key { background: var(--field); color: var(--fg); border-color: var(--line); }
+    #keypad-done.key.done-key:active { background: var(--line); }
+    .keypad-bar, .step-keys, .right-keys, .keypad-grid, .split-key { display: contents; }
+    .keypad .key { height: 52px !important; min-width: 0 !important; width: 100%; padding: 0 !important; font-size: 22px; border-radius: 12px; flex: none; box-sizing: border-box; }
+    #key-minus, #key-plus, #key-gear, #key-take { height: 42px !important; font-size: 20px; }
+    #key-gear { grid-area: 1 / 1; } #keypad-done { grid-area: 1 / 4; height: 42px !important; }
+    #key-take { grid-area: 4 / 4; height: 52px !important; font-size: 24px; }
+    #key-plus { grid-area: 2 / 4; } #key-minus { grid-area: 3 / 4; }
+    #key-plus, #key-minus { height: 52px !important; font-size: 24px; }
+    .keypad .key[data-key="1"] { grid-area: 2 / 1; } .keypad .key[data-key="2"] { grid-area: 2 / 2; } .keypad .key[data-key="3"] { grid-area: 2 / 3; } .keypad .key[data-key="del"] { grid-area: 5 / 3; }
+    .keypad .key[data-key="4"] { grid-area: 3 / 1; } .keypad .key[data-key="5"] { grid-area: 3 / 2; } .keypad .key[data-key="6"] { grid-area: 3 / 3; }
+    .keypad .key[data-key="7"] { grid-area: 4 / 1; } .keypad .key[data-key="8"] { grid-area: 4 / 2; } .keypad .key[data-key="9"] { grid-area: 4 / 3; }
+    #keypad-next { grid-area: 5 / 4; }
+    #key-comma { grid-area: 5 / 1; } .keypad .key[data-key="0"] { grid-area: 5 / 2; }
+  }
+  .more-btn, .ex-stats-btn { flex: none; width: 40px !important; height: 40px !important; border-radius: 50%; border: 1px solid var(--line) !important; background: transparent; color: var(--fg); display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .more-btn:active, .ex-stats-btn:active { background: var(--field); }
+  .more-btn svg { width: 18px; height: 18px; }
+  .ex-stats-btn svg { width: 16px; height: 16px; }
+  .ex-top-btns { display: flex; align-items: center; gap: 8px; flex: none; }
+  #exs-dialog { display: block; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; background: var(--bg); z-index: 30; padding: calc(16px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
+  #exs-dialog[hidden] { display: none; }
+  .exs-inner { max-width: 640px; margin: 0 auto; }
+  #exs-dialog #stats-ex-back, #exs-dialog #stats-reset { display: none; }
+  #exs-dialog .stats-plan-bar { justify-content: space-between; }
+  .cal-day.planned { position: relative; cursor: pointer; }
+  #cal-pick-title, #cal-pick-x { display: none; }
+  body.cal-pick #cal-pick-title { display: block; }
+  body.cal-pick #cal-pick-x { display: grid; }
+  body.cal-pick .cal-head .bar h1:not(#cal-pick-title) { display: none !important; }
+  body.cal-pick .cal-day.past { opacity: .3; }
+  body.cal-pick .cal-day.today:not(.pick-sel) { background: none; color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--muted); }
+  body.cal-pick .cal-day.pick-sel { background: var(--fg) !important; color: var(--bg) !important; border-radius: 50%; font-weight: 700; }
+  body.cal-pick .tabs { display: none !important; }
+  #cal-pick-foot { display: none; }
+  body.cal-pick #cal-pick-foot { display: block; position: fixed; left: 0; right: 0; bottom: var(--hx) !important; z-index: 13; background: var(--bg); border-top: 1px solid var(--line); padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+  #cal-pick-foot .save-sheet-btn { margin-top: 0; max-width: 480px; margin-inline: auto; display: block; width: 100%; }
+  .plan-ring { position: absolute; inset: 1px; border: 1.5px dashed var(--muted); border-radius: 50%; pointer-events: none; }
+  .star-btn.on { color: var(--fg); }
+  .star-btn:not(.on) { color: var(--muted); }
+  .start-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 16px; border: 0; border-radius: 14px; background: var(--fg); color: var(--bg); font-size: 17px; font-weight: 700; text-align: left; cursor: pointer; }
+  .start-card[hidden] { display: none; }
+  .start-card .sc-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .start-card .sc-label { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .65; }
+  .start-card .sc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .start-card svg { flex: none; }
+  .start-card.rest { cursor: default; }
+  .start-div { height: 0; border-bottom: 2px solid var(--div-2); margin-top: -4px; }
+  .start-card.rest svg { display: none; }
+  #sd-dialog { padding: 0; place-items: stretch; background: var(--bg); z-index: 26; }
+  #sd-dialog .sd-sheet { max-width: none; width: 100%; height: 100%; border: 0; border-radius: 0; background: var(--bg); gap: 18px; box-sizing: border-box; overflow-y: auto;
+    padding: calc(16px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); }
+  #sd-dialog .sd-sheet > * { width: 100%; max-width: 480px; margin-inline: auto; box-sizing: border-box; }
+  .sd-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .sd-top h2 { margin: 0; font-size: 24px; }
+  .sd-nav { padding-top: 8px; }
+  .sd-foot { margin-top: auto; padding-top: 12px; }
+  .sd-day:disabled { color: var(--muted); opacity: .35; cursor: default; }
+  .sd-nav button:disabled { opacity: .3; cursor: default; }
+  .sd-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .sd-nav #sd-month { font-weight: 700; font-size: 17px; }
+  .sd-nav button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--field); color: var(--fg); display: grid; place-items: center; padding: 0; cursor: pointer; }
+  .sd-nav button:active { background: var(--line); }
+  .sd-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 0; justify-items: center; }
+  .sd-wd { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .sd-wd span { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-align: center; }
+  #sd-days { row-gap: 6px; padding-block: 4px; }
+  .sd-day { width: 48px; height: 48px; border: 0; border-radius: 50%; background: none; color: var(--fg); font-size: 16px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .sd-day:active { background: var(--line); }
+  .sd-day.today { box-shadow: inset 0 0 0 1.5px var(--muted); }
+  .sd-day.on { background: var(--fg); color: var(--bg); font-weight: 700; box-shadow: none; }
+
+  /* Niedrige Bildschirme (Querformat): Zahlenfeld rechts statt unten, kompaktere Tasten */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .keypad {
+      top: 0; left: auto; width: min(360px, 48vw); box-sizing: border-box;
+      border-top: 0; border-left: 1px solid var(--line);
+      padding-top: env(safe-area-inset-top, 0px); padding-left: 12px;
+      display: flex; flex-direction: column;
+    }
+    .keypad-inner { flex: 1; width: 100%; min-height: 0; padding-block: 8px; }
+    .keypad-grid { flex: 1; min-height: 0; grid-auto-rows: 1fr; gap: 6px; }
+    .key { height: auto; min-height: 36px; }
+    .keypad-bar .key { height: 40px; }
+    body.kp-open #workout { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); padding-right: calc(min(360px, 48vw) + 16px); }
+    body.kp-dialog .overlay { padding-right: calc(min(360px, 48vw) + 16px); padding-top: 16px; }
+    .tab { flex-direction: row; justify-content: center; gap: 8px; padding-block: 8px; }
+    .tab svg { width: 20px; height: 20px; }
+    .tab-screen { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + var(--hx)); }
+    .to-bottom { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  }
 </style>
 
 <script>document.body.classList.add('booting');</script>
@@ -758,7 +984,6 @@
     <h1>Training</h1>
     <div class="bar-actions">
     <button class="icon-btn" id="backup-btn" aria-label="Daten sichern oder wiederherstellen" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg></button>
-    <button class="icon-btn" id="add-btn" aria-label="Neues Training erstellen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
   </div>
   <div class="plan-section">
@@ -798,6 +1023,7 @@
     <div class="segmented" role="tablist" aria-label="Statistik-Bereich">
       <button class="seg on" role="tab" aria-selected="true" data-seg="ex">Übungen</button>
       <button class="seg" role="tab" aria-selected="false" data-seg="plans">Pläne</button>
+      <button class="seg" role="tab" aria-selected="false" data-seg="orm">1RM</button>
     </div>
     <ul class="list" id="stats-list"></ul>
     <p class="empty" id="stats-empty" hidden></p>
@@ -896,6 +1122,7 @@
       <div class="step-keys">
         <button class="key step-key" id="key-minus" aria-label="Minus">−</button>
         <button class="key step-key" id="key-plus" aria-label="Plus">+</button>
+        <button class="key step-key gear" id="key-skip" aria-label="Übersprungen" title="Übersprungen"><svg viewBox="0 0 24 24" width="26" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 12h16"/></svg></button>
         <button class="key step-key gear" id="key-gear" aria-label="Schrittgröße einstellen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       </div>
       <div class="right-keys">
@@ -909,7 +1136,7 @@
       <button class="key" data-key="7">7</button><button class="key" data-key="8">8</button><button class="key" data-key="9">9</button>
       <button class="key" data-key="," id="key-comma">,</button><button class="key" data-key="0">0</button>
       <div class="split-key">
-        <button class="key done-key" id="keypad-done" aria-label="Fertig"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+        <button class="key done-key" id="keypad-done" aria-label="Tastatur schließen"><svg viewBox="0 0 24 24" width="26" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="19" height="11" rx="2"/><path d="M6.5 7h.01M10 7h.01M14 7h.01M17.5 7h.01M7.5 10.5h9"/><path d="M9 17.5l3 3 3-3"/></svg></button>
         <button class="key done-key" id="keypad-next" aria-label="Weiter zum nächsten Feld"><svg viewBox="0 0 28 24" width="30" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12.5l4 4L14 8"/><path d="M17 12h8M22 8.5l3.5 3.5-3.5 3.5"/></svg></button>
       </div>
     </div>
@@ -1027,21 +1254,18 @@
     <div class="bar picker-bar">
       <h2 id="picker-title">Übungen auswählen</h2>
       <div class="bar-actions">
-        <button class="icon-btn small" id="new-ex-btn" aria-label="Eigene Übung erstellen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         <button class="icon-btn small" id="close-picker" aria-label="Schließen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
     </div>
-    <div class="new-ex" id="new-ex" hidden>
-      <input type="text" id="new-ex-name" placeholder="Name der Übung" autocomplete="off">
-      <button class="confirm-btn" id="new-ex-add">Hinzufügen</button>
-      <p class="new-ex-hint" id="new-ex-hint" hidden>Diese Übung gibt es schon.</p>
-    </div>
     <div id="pick-main" class="pick-main">
-      <div class="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="search" id="ex-search" placeholder="Übung suchen" autocomplete="off" aria-label="Übung suchen">
+      <div class="search-row">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input type="search" id="ex-search" placeholder="Übung suchen" autocomplete="off" aria-label="Übung suchen">
+        </div>
+        <button class="filter-btn" id="filter-btn" aria-label="Muskelgruppen-Filter" aria-expanded="false" aria-controls="chips"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg></button>
       </div>
-      <div class="group-chips" id="chips" role="tablist" aria-label="Muskelgruppe"></div>
+      <div class="group-chips" id="chips" role="tablist" aria-label="Muskelgruppe" hidden></div>
       <div id="ex-list"></div>
       <p class="empty no-results" id="no-results" hidden>Keine Übung gefunden.</p>
       <div class="pick-actions single">
@@ -1059,16 +1283,25 @@
   </div>
 </div>
 
+<div class="overlay" id="newex-dialog" hidden>
+  <div class="sheet confirm-sheet newex-sheet" role="dialog" aria-modal="true" aria-labelledby="newex-title">
+    <h2 id="newex-title">Neue Übung</h2>
+    <input type="text" id="new-ex-name" placeholder="Name der Übung" autocomplete="off" aria-label="Name der Übung">
+    <p class="new-ex-hint" id="new-ex-hint" hidden>Diese Übung gibt es schon.</p>
+    <div class="group-chips" id="new-ex-groups" role="radiogroup" aria-label="Muskelgruppe"></div>
+    <div class="confirm-actions">
+      <button class="confirm-btn" id="new-ex-cancel">Abbrechen</button>
+      <button class="confirm-btn primary" id="new-ex-add" disabled>Hinzufügen</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="new-dialog" hidden>
   <div class="sheet nd-sheet" role="dialog" aria-modal="true" aria-labelledby="nd-title">
     <div class="bar picker-bar">
       <button class="icon-btn small" id="nd-back" aria-label="Zurück" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
       <h2 id="nd-title">Neues Training</h2>
       <button class="icon-btn small" id="nd-close" aria-label="Schließen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    </div>
-    <div class="nd-panel" id="nd-choose">
-      <button class="nd-opt" id="nd-split"><span>Neuer Trainingssplit</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-      <button class="nd-opt" id="nd-single"><span>Neuer Trainingsplan</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
     <div class="nd-panel" id="nd-type" hidden>
       <button class="nd-opt" id="nd-tpl"><span>Split-Vorlage</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -1173,7 +1406,7 @@
     getItem(k) { return Object.prototype.hasOwnProperty.call(kvMem, k) ? kvMem[k] : null; },
     setItem(k, v) { kvMem[k] = String(v); if (kvCloud) kvCloud.schedule(k); else { try { localStorage.setItem(k, v); } catch (e) {} } }
   };
-  const KV_KEYS = ['gym-plans', 'gym-splits', 'gym-exercises', 'gym-steps', 'gym-ranges', 'gym-ex-groups', 'gym-workout-data', 'gym-sessions', 'gym-settings'];
+  const KV_KEYS = ['gym-plans', 'gym-splits', 'gym-exercises', 'gym-steps', 'gym-ranges', 'gym-ex-groups', 'gym-workout-data', 'gym-sessions', 'gym-settings', 'gym-active-workout', 'gym-orm'];
   function makeCloud(db, uid) {
     const base = 'data/users/' + uid;
     const docFor = k => db.doc(base + '/' + k.replace(/[^a-zA-Z0-9_\-.]/g, '_'));
@@ -1305,6 +1538,38 @@
   }
   function startApp() {
   runMigrations();
+  // Als Home-Bildschirm-App in der Claude-Webseite ragt die Seite unten um die Statusleiste hinaus, und der Home-Indikator ist nicht eingerechnet. Beides wird unten abgezogen.
+  try {
+    const embedded = window.top !== window;
+    const standalone = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    if (embedded && standalone) {
+      const sh = screen.height;
+      const topInset = sh >= 956 ? 62 : sh >= 932 ? 59 : sh >= 926 ? 47 : sh >= 896 ? 48 : sh >= 874 ? 62 : sh >= 852 ? 59 : sh >= 812 ? 47 : 20;
+      const bottomInset = sh >= 812 ? 34 : 0;
+      const HEADER = 40; // Höhe der Claude-Leiste unter der Statusleiste
+      const apply = () => {
+        // Die Seite beginnt unterhalb von Statusleiste + Claude-Leiste; was unten über den Bildschirm hinausragt, wird abgezogen
+        const overflow = Math.max(0, window.innerHeight + topInset + HEADER - sh);
+        document.documentElement.style.setProperty('--hx', (overflow + bottomInset) + 'px');
+        document.documentElement.style.setProperty('--hb', bottomInset + 'px');
+      };
+      apply();
+      window.addEventListener('resize', apply);
+    }
+  } catch (e) {}
+  // Kein Mitscrollen der umgebenden Claude-Seite, wenn die eigene Seite gar nicht scrollen muss
+  try {
+    document.addEventListener('touchmove', e => {
+      if (e.defaultPrevented || !e.cancelable || e.touches.length !== 1) return;
+      const se = document.scrollingElement;
+      if (se && se.scrollHeight > se.clientHeight + 1) return;
+      for (let n = e.target; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+        const oy = getComputedStyle(n).overflowY;
+        if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1) return;
+      }
+      e.preventDefault();
+    }, { passive: false });
+  } catch (e) {}
   const KEY = 'gym-plans';
   const EX_KEY = 'gym-exercises';
   const DEFAULT_EX = [
@@ -1359,6 +1624,12 @@
       c.addEventListener('click', () => { activeMuscle = m; renderChips(); renderExercises(); });
       box.append(c);
     });
+    syncFilterBtn();
+  }
+  function syncFilterBtn() {
+    const open = !$('chips').hidden;
+    $('filter-btn').classList.toggle('active', open || !!activeMuscle);
+    $('filter-btn').setAttribute('aria-expanded', String(open));
   }
   const MIN_SETS = 1, MAX_SETS = 20;
   let draft = new Map();
@@ -1374,6 +1645,13 @@
     const box = $('ex-list');
     const sy = box.scrollTop;
     box.innerHTML = '';
+    const ch = document.createElement('div'); ch.className = 'group-head label'; ch.textContent = 'Alle';
+    box.append(ch);
+    const cr = document.createElement('button');
+    cr.className = 'exercise-row pick-row create-row';
+    cr.innerHTML = '<span class="pick-name">Selbst erstellen</span><span class="pick-check">' + PLUS_SVG + '</span>';
+    cr.addEventListener('click', openNewEx);
+    box.append(cr);
     const q = $('ex-search').value.trim().toLowerCase();
     let lastGroup, shown = 0;
     let list = sortedExercises();
@@ -1388,7 +1666,7 @@
       if (activeMuscle && !groups.includes(activeMuscle)) return;
       if (q && !name.toLowerCase().includes(q)) return;
       const hasSubs = activeMuscle && SUBGROUPS[activeMuscle];
-      const g = activeMuscle ? (hasSubs ? (subOf(name, activeMuscle) || 'Weitere') : null) : (groupOf(name) || 'Eigene');
+      const g = activeMuscle ? (hasSubs ? (subOf(name, activeMuscle) || 'Weitere') : activeMuscle) : (groupOf(name) || 'Eigene');
       if (g && g !== lastGroup) {
         const h = document.createElement('div'); h.className = 'group-head label'; h.textContent = g;
         box.append(h); lastGroup = g;
@@ -1410,7 +1688,7 @@
       box.append(row); shown++;
     });
     $('no-results').hidden = shown > 0;
-    $('no-results').textContent = q ? 'Keine Übung gefunden.' : activeMuscle ? `Noch keine Übungen für ${activeMuscle}. Über + oben kannst du eigene anlegen.` : 'Alle Übungen sind schon im Plan.';
+    $('no-results').textContent = q ? 'Keine Übung gefunden.' : activeMuscle ? `Noch keine Übungen für ${activeMuscle}.` : 'Alle Übungen sind schon im Plan.';
     box.scrollTop = sy;
     updatePickButtons();
   }
@@ -1450,12 +1728,10 @@
     });
     $('pick-main').hidden = true; $('pick-review').hidden = false;
     $('picker-title').textContent = 'Übersicht';
-    $('new-ex-btn').hidden = true; $('new-ex').hidden = true;
   }
   function hideReview() {
     $('pick-review').hidden = true; $('pick-main').hidden = false;
     $('picker-title').textContent = 'Übungen auswählen';
-    $('new-ex-btn').hidden = false;
     renderExercises();
   }
   function filterExercises() { renderExercises(); }
@@ -1482,12 +1758,24 @@
   let sessions = [];
   try { sessions = JSON.parse(kv.getItem(SESS_KEY)) || []; } catch (e) { sessions = []; }
   const dateKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // Reparatur: Training, das über Nacht/mehrere Tage lief, gehört zum Starttag (at = Ende, dur = Dauer)
+  (function () {
+    let fixed = false;
+    sessions.forEach(x => {
+      if (x && x.dur > 12 * 3600000 && x.at && !x.fixedStart) {
+        x.at = x.at - x.dur; x.date = dateKey(new Date(x.at)); x.fixedStart = true; fixed = true;
+      }
+    });
+    if (fixed) { try { kv.setItem(SESS_KEY, JSON.stringify(sessions)); } catch (e) {} }
+  })();
   function saveWorkout() {
     const plan = plans[workoutIndex];
     if (!plan) return;
-    const session = { date: dateKey(new Date()), planId: plan.id, plan: plan.name, at: Date.now() };
+    const startAt = workoutStart || Date.now();
+    const session = { date: dateKey(new Date(startAt)), planId: plan.id, plan: plan.name, at: startAt };
     if (workoutStart) session.dur = Math.max(0, Date.now() - workoutStart);
     sessions.push(session);
+    try { reanchorCycle(session); } catch (e) {}
     const data = {};
     document.querySelectorAll('#workout-list .workout-ex').forEach(li => {
       data[li.dataset.ex] = [...li.querySelectorAll('.set-wrap')].map(w => ({
@@ -1504,16 +1792,14 @@
   const TREND_SVG = {
     up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>',
     down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5.5 12.5L12 19l6.5-6.5"/></svg>',
-    same: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 12h12"/></svg>'
+    same: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 9.5h12M6 14.5h12"/></svg>'
   };
-  function lastSetsFor(name) {
-    let best = null;
-    sessions.forEach(x => {
-      const d = x.data && x.data[name];
-      if (!d || !d.some(v => v && (String(v.w || '').trim() || String(v.r || '').trim()))) return;
-      if (!best || (x.at || 0) > (best.at || 0)) best = x;
-    });
-    return best ? best.data[name] : null;
+  // Satz wirklich gemacht: Wiederholungen eingetragen. Nur vorgeschlagene Gewichte ohne Wiederholungen zählen nicht.
+  const setDone = st => !!st && !isNaN(parseFloat(String(st.r || '').replace(',', '.')));
+  // Alle gemachten Werte für einen Satz, neueste zuerst
+  function realSets(name, idx) {
+    return sessions.filter(x => x.data && x.data[name] && setDone(x.data[name][idx]))
+      .sort((a, b) => (b.at || 0) - (a.at || 0)).map(x => x.data[name][idx]);
   }
   function resetExerciseData(name) {
     if (name === 'Beinpresse' && !settings.demoOff) { settings.demoOff = true; storeSettings(); }
@@ -1522,14 +1808,16 @@
     try { kv.setItem(SESS_KEY, JSON.stringify(sessions)); } catch (e) {}
     storeWorkoutData();
   }
-  function prevSetsFor(name, at) {
+  // Letzter vollständiger Satz (Gewicht und Wdh. als Zahl) vor einem Zeitpunkt, je Satznummer
+  function prevRealSet(name, idx, at) {
+    const ok = v => !isNaN(parseFloat(String(v || '').replace(',', '.')));
     let best = null;
     sessions.forEach(x => {
-      if (!x.data || !x.data[name] || !(x.at < (at || Infinity))) return;
-      if (!x.data[name].some(v => v && v.w && v.r)) return;
-      if (!best || x.at > best.at) best = x;
+      const st = x.data && x.data[name] && x.data[name][idx];
+      if (!st || !(x.at < (at || Infinity)) || !ok(st.w) || !ok(st.r)) return;
+      if (!best || x.at > best.at) best = { at: x.at, st };
     });
-    return best ? best.data[name] : null;
+    return best ? best.st : null;
   }
   function compareSet(name, cur, prev) {
     const num = v => parseFloat(String(v || '').replace(',', '.'));
@@ -1567,25 +1855,26 @@
       const g = document.createElement('div'); g.className = 'sum-sets';
       g.innerHTML = '<span class="h">Sets</span><span class="h"></span><span class="h">Wiederholungen</span><span></span>';
       g.children[1].textContent = wLabel(name);
-      const prevSets = prevSetsFor(name, at);
       sets.forEach((s, i) => {
         const a = document.createElement('span'); a.className = 'n'; a.textContent = i + 1;
-        const ps = prevSets && prevSets[i];
+        const ps = prevRealSet(name, i, at);
         const cell = (cur, old) => {
           const el = document.createElement('span'); el.className = 'v';
           if (!cur) { el.textContent = '–'; el.classList.add('empty-val'); return el; }
-          if (old && String(old) !== String(cur)) {
+          if (old) {
+            el.classList.add('has-old');
             const o = document.createElement('span'); o.className = 'old'; o.textContent = old;
             const ar = document.createElement('span'); ar.className = 'to'; ar.textContent = '→';
-            el.append(o, ar);
-          }
-          el.append(document.createTextNode(cur));
+            const nw = document.createElement('span'); nw.className = 'new'; nw.textContent = cur;
+            el.append(o, ar, nw);
+          } else el.append(document.createTextNode(cur));
           return el;
         };
         const w = cell(s.w, ps && ps.w), r = cell(s.r, ps && ps.r);
         const t = document.createElement('span'); t.className = 'trend';
-        const tr = compareSet(name, s, prevSets && prevSets[i]);
+        const tr = compareSet(name, s, ps);
         if (tr) { t.classList.add(tr); t.innerHTML = TREND_SVG[tr]; t.setAttribute('aria-label', { up: 'Steigerung', same: 'Gleich', down: 'Schwächer' }[tr]); }
+        else { t.classList.add('none'); t.textContent = '–'; }
         g.append(a, w, r, t);
       });
       li.append(n, g);
@@ -1649,6 +1938,148 @@
     makeSwipeable(content, trash, () => { if (workoutIndex !== null) { restoreWorkout(); return; } pendingStart = i; $('start-dialog').hidden = false; });
     return li;
   }
+  const STAR_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></svg>';
+  const STAR_ON = STAR_OFF.replace('fill="none"', 'fill="currentColor"');
+  const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const dayNum = d => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+  function prioSplit() { const p = settings.priority; return (p && splits.find(s => s.id === p.splitId)) || null; }
+  function plannedPlanId(key) { const v = plannedRaw(key); return v && v !== 'rest' && plans.some(p => p.id === v) ? v : null; }
+  function plannedRaw(key) {
+    const sp = prioSplit();
+    if (!sp || !sp.schedule) return null;
+    const sch = sp.schedule, d = parseKey(key);
+    let v = null;
+    if (sch.mode === 'week') v = (sch.days || [])[(d.getDay() + 6) % 7];
+    else if (sch.mode === 'cycle' && sch.seq && sch.seq.length && settings.priority.start) {
+      const diff = dayNum(d) - dayNum(parseKey(settings.priority.start));
+      if (diff < 0) return null;
+      v = sch.seq[diff % sch.seq.length];
+    }
+    return v;
+  }
+  function plannedToday() {
+    const k = dateKey(new Date()), id = plannedPlanId(k);
+    if (!id || sessions.some(s => s.date === k && s.planId === id)) return null;
+    return id;
+  }
+  // Rhythmus neu ausrichten: Wird ein Training an einem anderen Tag gemacht als geplant,
+  // beginnt der Rhythmus ab diesem Tag neu. Verpasste Tage allein ändern nichts.
+  function reanchorCycle(s) {
+    const sp = prioSplit();
+    if (!sp || !s || !s.date || !settings.priority || !settings.priority.start) return false;
+    const sch = sp.schedule;
+    if (!sch || sch.mode !== 'cycle' || !sch.seq || !sch.seq.length || !sch.seq.includes(s.planId)) return false;
+    const seq = sch.seq, L = seq.length;
+    const diff = dayNum(parseKey(s.date)) - dayNum(parseKey(settings.priority.start));
+    if (diff < 0) return false;
+    const cur = diff % L;
+    if (seq[cur] === s.planId) return false;
+    let idx = cur;
+    for (let k = 1; k <= L; k++) { const j = (cur + k) % L; if (seq[j] === s.planId) { idx = j; break; } }
+    const d = parseKey(s.date); d.setDate(d.getDate() - idx);
+    settings.priority.start = dateKey(d);
+    storeSettings();
+    return true;
+  }
+  (function () {
+    let last = null;
+    sessions.forEach(x => { if (x && x.date && (!last || (x.at || 0) > (last.at || 0))) last = x; });
+    try { reanchorCycle(last); } catch (e) {}
+  })();
+  let startCardEl = null, startDivEl = null, menuView = 'home';
+  function renderStartCard() {
+    if (!startCardEl) return;
+    const todayK = dateKey(new Date());
+    const id = plannedToday(), pl = id && plans.find(p => p.id === id);
+    let rest = !pl && plannedRaw(todayK) === 'rest';
+    let label = 'Heute geplant', name = pl ? pl.name : rest ? 'Ruhetag' : '', still = !!rest, show = !!(pl || rest);
+    if (!pl && !rest && plannedPlanId(todayK)) {
+      const t = new Date(); t.setDate(t.getDate() + 1);
+      const tk = dateKey(t), tid = plannedPlanId(tk), tpl = tid && plans.find(p => p.id === tid);
+      const trest = plannedRaw(tk) === 'rest';
+      if (tpl || trest) { label = 'Morgen geplant'; name = tpl ? tpl.name : 'Ruhetag'; still = true; show = true; }
+    }
+    startCardEl._planId = pl ? pl.id : null;
+    startCardEl._rest = still;
+    startCardEl.classList.toggle('rest', still);
+    startCardEl.querySelector('.sc-label').textContent = label;
+    startCardEl.querySelector('.sc-name').textContent = name;
+    startCardEl.hidden = !show || menuView !== 'home';
+    if (startDivEl) startDivEl.hidden = startCardEl.hidden;
+  }
+  let sdY = 0, sdM = 0, sdSel = '', sdDone = null;
+  function sdRender() {
+    $('sd-month').textContent = `${MONTHS[sdM]} ${sdY}`;
+    const nowD = new Date();
+    $('sd-prev').disabled = sdY < nowD.getFullYear() || (sdY === nowD.getFullYear() && sdM <= nowD.getMonth());
+    const box = $('sd-days'); box.innerHTML = '';
+    const off = (new Date(sdY, sdM, 1).getDay() + 6) % 7, n = new Date(sdY, sdM + 1, 0).getDate(), tk = dateKey(new Date());
+    for (let i = 0; i < off; i++) box.append(document.createElement('span'));
+    for (let d = 1; d <= n; d++) {
+      const k = `${sdY}-${String(sdM + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const b = document.createElement('button'); b.className = 'sd-day' + (k === sdSel ? ' on' : '') + (k === tk ? ' today' : '');
+      b.textContent = d; b.setAttribute('aria-pressed', String(k === sdSel));
+      if (k < tk) b.disabled = true;
+      b.addEventListener('click', () => { sdSel = k; sdRender(); });
+      box.append(b);
+    }
+  }
+  function pickStartDate(done) {
+    let ov = document.getElementById('sd-dialog');
+    if (!ov) {
+      ov = document.createElement('div'); ov.id = 'sd-dialog'; ov.className = 'overlay sd-full'; ov.hidden = true;
+      const L = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
+      const R = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+      ov.innerHTML = '<div class="sheet sd-sheet" role="dialog" aria-modal="true" aria-labelledby="sd-title"><div class="sd-top"><h2 id="sd-title">Rhythmus startet am</h2><button class="icon-btn small" id="sd-cancel" aria-label="Schließen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
+        + '<div class="sd-nav"><button class="icon-btn small" id="sd-prev" aria-label="Vorheriger Monat">' + L + '</button><span id="sd-month"></span><button class="icon-btn small" id="sd-next" aria-label="Nächster Monat">' + R + '</button></div>'
+        + '<div class="sd-grid sd-wd" aria-hidden="true"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>'
+        + '<div class="sd-grid" id="sd-days"></div>'
+        + '<div class="sd-foot"><button class="save-sheet-btn" id="sd-save">Speichern</button></div></div>';
+      document.body.append(ov);
+      $('sd-prev').addEventListener('click', () => { sdM--; if (sdM < 0) { sdM = 11; sdY--; } sdRender(); });
+      $('sd-next').addEventListener('click', () => { sdM++; if (sdM > 11) { sdM = 0; sdY++; } sdRender(); });
+      $('sd-cancel').addEventListener('click', () => { sdDone = null; slideClose(ov); });
+      ov.addEventListener('click', e => { if (e.target === ov) { sdDone = null; slideClose(ov); } });
+      $('sd-save').addEventListener('click', () => { const f = sdDone; sdDone = null; slideClose(ov); if (f) f(sdSel); });
+    }
+    const t = new Date();
+    sdY = t.getFullYear(); sdM = t.getMonth(); sdSel = dateKey(t); sdDone = done;
+    sdRender();
+    ov.hidden = false;
+  }
+  let calPick = null, calPickPending = null, calPickSel = null, calPickSplit = null;
+  // Vorschau beim Startauswahl-Modus: Trainingstag laut Rhythmus ab dem gewählten Start
+  function pickPreviewId(key) {
+    const sch = calPickSplit && calPickSplit.schedule;
+    if (!calPickSel || !sch || sch.mode !== 'cycle' || !sch.seq || !sch.seq.length || key < calPickSel) return null;
+    const v = sch.seq[(dayNum(parseKey(key)) - dayNum(parseKey(calPickSel))) % sch.seq.length];
+    return v && v !== 'rest' && plans.some(p => p.id === v) ? v : null;
+  }
+  function ensurePickBar() {
+    if ($('cal-pick-title')) return;
+    const bar = document.querySelector('.cal-head .bar');
+    const h = document.createElement('h1'); h.id = 'cal-pick-title'; h.textContent = 'Rhythmus startet am';
+    const x = document.createElement('button'); x.id = 'cal-pick-x'; x.className = 'icon-btn small'; x.setAttribute('aria-label', 'Abbrechen');
+    x.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    x.addEventListener('click', () => { showTab('menu'); showMenuView('splits'); });
+    bar.append(h, x);
+    const foot = document.createElement('div'); foot.id = 'cal-pick-foot';
+    const ok = document.createElement('button'); ok.id = 'cal-pick-ok'; ok.className = 'save-sheet-btn'; ok.textContent = 'Speichern'; ok.disabled = true;
+    ok.addEventListener('click', () => {
+      if (!calPick || !calPickSel) return;
+      const f = calPick, d = calPickSel; calPick = null; calPickSel = null;
+      f(d); showTab('menu');
+    });
+    foot.append(ok); document.body.append(foot);
+  }
+  function updatePickUI() { document.body.classList.toggle('cal-pick', !!calPick); }
+  function startPick(done, sp) { calPickPending = done; calPickSel = null; calPickSplit = sp || null; ensurePickBar(); $('cal-pick-ok').disabled = true; showTab('calendar'); }
+  function togglePriority(sp) {
+    const cur = settings.priority;
+    if (cur && cur.splitId === sp.id) { delete settings.priority; storeSettings(); render(); return; }
+    const done = start => { settings.priority = start ? { splitId: sp.id, start } : { splitId: sp.id }; storeSettings(); render(); };
+    if (sp.schedule && sp.schedule.mode === 'cycle') startPick(done, sp); else done(null);
+  }
   function splitRow(sp, si) {
     const wrap = document.createElement('li'); wrap.className = 'split-wrap';
     const row = document.createElement('div'); row.className = 'plan-row';
@@ -1658,7 +2089,11 @@
     trash.tabIndex = -1;
     trash.innerHTML = TRASH_SVG;
     trash.addEventListener('click', () => {
-      pendingDelete = () => { splits.splice(si, 1); storeSplits(); render(); };
+      pendingDelete = () => {
+        const gone = splits.splice(si, 1)[0];
+        if (gone && settings.priority && settings.priority.splitId === gone.id) { delete settings.priority; storeSettings(); }
+        storeSplits(); render();
+      };
       $('confirm-title').textContent = 'Split sicher löschen?'; showConfirm();
     });
     const open = !collapsed.has(sp.id);
@@ -1679,7 +2114,14 @@
       ed.setAttribute('aria-label', `${sp.name} bearbeiten`);
       ed.innerHTML = PENCIL_SVG;
       ed.addEventListener('click', () => { if (!openRow) wzStartEdit(sp.id); });
-      content.append(text, ed, chev);
+      const st = document.createElement('button');
+      const isPrio = !!(settings.priority && settings.priority.splitId === sp.id);
+      st.className = 'edit-btn star-btn' + (isPrio ? ' on' : '');
+      st.setAttribute('aria-label', isPrio ? 'Priorität entfernen' : 'Als Priorität festlegen');
+      st.setAttribute('aria-pressed', String(isPrio));
+      st.innerHTML = isPrio ? STAR_ON : STAR_OFF;
+      st.addEventListener('click', () => { if (!openRow) togglePriority(sp); });
+      content.append(text, st, ed, chev);
     } else content.append(text, chev);
     row.append(trash, content);
     makeSwipeable(content, trash, () => toggleCollapsed(sp.id));
@@ -1696,11 +2138,16 @@
     list.innerHTML = ''; slist.innerHTML = '';
     openRow = null;
     splits.forEach((sp, si) => slist.append(splitRow(sp, si)));
-    plans.forEach((p, i) => { if (inSplit(p.id)) return; list.append(planRow(p, i)); });
+    plans.forEach((p, i) => {
+      if (inSplit(p.id)) return;
+      list.append(planRow(p, i));
+    });
+    updateMenuNav();
+    renderStartCard();
     syncSections();
   }
   function syncSections() {
-    [['sec-splits', 'splits'], ['sec-plans', 'plans']].forEach(([id, k]) => {
+    [].forEach(([id, k]) => {
       const open = !collapsed.has('sec:' + k);
       $(id).setAttribute('aria-expanded', String(open));
       $(id + '-body').classList.toggle('closed', !open);
@@ -1740,7 +2187,7 @@
   }
   function closeOpenRow() { if (openRow) { setOffset(openRow.content, 0); openRow.trash.tabIndex = -1; openRow = null; } }
   let workoutIndex = null;
-  function openWorkout(i) {
+  function openWorkout(i, snap) {
     workoutIndex = i;
     const plan = plans[i];
     $('workout-title').textContent = plan.name;
@@ -1757,7 +2204,14 @@
       more.setAttribute('aria-label', `Optionen für ${ex.name}`);
       more.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
       more.addEventListener('click', () => openExMenu(li, ex, ei, more));
-      top.append(n, more);
+      const sb = document.createElement('button');
+      sb.className = 'ex-stats-btn';
+      sb.setAttribute('aria-label', `Statistik von ${ex.name}`);
+      sb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>';
+      sb.addEventListener('click', () => openExStats(ex.name));
+      const btns = document.createElement('div'); btns.className = 'ex-top-btns';
+      btns.append(sb, more);
+      top.append(n, btns);
       const body = document.createElement('div'); body.className = 'plan-content ex-body';
       li.classList.add('ex-swipe', 'plan-row');
       const exTrash = document.createElement('button');
@@ -1773,7 +2227,7 @@
           const plan = plans[workoutIndex];
           if (plan) {
             const k = plan.exercises.findIndex(e => e.name === li.dataset.ex);
-            if (k >= 0) { plan.exercises.splice(k, 1); store(); render(); }
+            if (k >= 0) { plan.exercises.splice(k, 1); store(); render(); persistWorkout(); }
           }
         };
         $('confirm-title').textContent = 'Übung sicher löschen?';
@@ -1787,37 +2241,33 @@
       head.querySelector('.w-head').textContent = wLabel(ex.name);
       setRepsHead(head, ex.range);
       body.append(head);
-      const saved = lastSetsFor(ex.name) || (workoutData[plan.id] || {})[ex.name];
+      const saved = ((workoutData[plan.id] || {})[ex.name] || []).map(st => (setDone(st) ? st : null));
       const count = ex.sets || 0;
       syncNoSets(li, count);
+      const snapEx = snap && snap.find(x => x.name === ex.name);
       for (let s = 1; s <= count; s++) {
         const row = makeSetRow(ex, ei, s);
-        if (saved && saved[s - 1]) {
-          const wIn = row.querySelector('[data-kind="w"]');
-          wIn.value = saved[s - 1].w || '';
-          const rIn = row.querySelector('[data-kind="r"]');
-          rIn.value = saved[s - 1].r || '';
-          if (wIn.value) { wIn.classList.add('prev'); wIn.dataset.prev = wIn.value; }
+        const ss = snapEx && snapEx.sets && snapEx.sets[s - 1];
+        const [last = saved[s - 1], l2] = realSets(ex.name, s - 1);
+        const wIn = row.querySelector('[data-kind="w"]'), rIn = row.querySelector('[data-kind="r"]');
+        if (last && last.w) { wIn.dataset.last = last.w; wIn.dataset.lastR = last.r || ''; }
+        if (last && last.r) rIn.dataset.lastR = last.r;
+        if (last && last.w) wIn.placeholder = last.w;
+        if (last && last.r) rIn.placeholder = last.r;
+        if (l2 && l2.w) wIn.dataset.last2 = l2.w;
+        if (l2 && l2.r) rIn.dataset.last2 = l2.r;
+        if (ss) {
+          applyInput(wIn, ss.w);
+          applyInput(rIn, ss.r);
+          if (last && !repDone(rIn)) { rIn.dataset.prev = last.r; if (rIn.classList.contains('prev')) rIn.value = last.r; }
+          if (wIn.dataset.last && !repDone(rIn) && (ss.w.pf || (!('pf' in ss.w) && wIn.classList.contains('prev')))) prefillW(wIn, ex);
+        } else if (last) {
+          rIn.value = last.r || '';
           if (rIn.value) { rIn.classList.add('prev'); rIn.dataset.prev = rIn.value; }
-          const reps = parseInt(saved[s - 1].r, 10);
-          if (ex.range && reps >= ex.range[1]) {
-            const down = isAssist(ex.name);
-            wIn.classList.add(down ? 'go-down' : 'go-up');
-            wIn.dataset.dir = down ? 'down' : 'up';
-            wIn.dataset.base = wIn.value;
-            const pw = parseFloat(String(wIn.value).replace(',', '.'));
-            if (settings.autoIncrease && !isNaN(pw)) {
-              const st = getStep(ex.name, 'w');
-              const nv = Math.max(0, Math.round((pw + (down ? -st : st)) * 100) / 100);
-              wIn.value = String(nv).replace('.', ','); wIn.dataset.prev = wIn.value;
-              wIn.dataset.auto = '1';
-            }
-            refreshArrow(wIn);
-            wIn.setAttribute('aria-label', wIn.getAttribute('aria-label') + (down ? ', Ziel erreicht, weniger Unterstützung möglich' : ', Ziel erreicht, mehr Gewicht möglich'));
-            wIn.title = down ? 'Ziel erreicht – weniger Unterstützung möglich' : 'Ziel erreicht – mehr Gewicht möglich';
-          }
+          if (wIn.dataset.last) prefillW(wIn, ex);
         }
         body.append(row);
+        refreshRep(row.querySelector('.set-row'));
       }
       list.append(li);
     });
@@ -1825,6 +2275,47 @@
     $('workout').hidden = false; document.body.classList.add('workout-open');
     $('workout').scrollTop = 0;
     requestAnimationFrame(updateToBottom);
+  }
+  // ---- Laufendes Training: Zustand sichern (für Stift-Bearbeitung und Neustart der App)
+  const ACTIVE_KEY = 'gym-active-workout';
+  const INPUT_CLS = ['prev', 'go-up', 'go-down', 'go-done'];
+  function snapInput(el) {
+    const d = el.dataset;
+    return { v: el.value, c: INPUT_CLS.filter(c => el.classList.contains(c)), p: d.prev || '', dir: d.dir || '', base: d.base || '', auto: d.auto || '', pf: d.pf || '' };
+  }
+  function applyInput(el, s) {
+    if (!el || !s) return;
+    el.value = s.v || '';
+    INPUT_CLS.forEach(c => el.classList.toggle(c, (s.c || []).includes(c)));
+    [['p', 'prev'], ['dir', 'dir'], ['base', 'base'], ['auto', 'auto'], ['pf', 'pf']].forEach(([k, key]) => { if (s[k]) el.dataset[key] = s[k]; else delete el.dataset[key]; });
+    syncAutoView(el);
+    if (s.dir) {
+      const down = s.dir === 'down';
+      el.title = down ? 'Ziel erreicht – weniger Unterstützung möglich' : 'Ziel erreicht – mehr Gewicht möglich';
+      el.setAttribute('aria-label', el.getAttribute('aria-label') + (down ? ', Ziel erreicht, weniger Unterstützung möglich' : ', Ziel erreicht, mehr Gewicht möglich'));
+    }
+  }
+  function snapshotWorkout() {
+    return [...document.querySelectorAll('#workout-list .workout-ex')].map(li => ({
+      name: li.dataset.ex,
+      sets: [...li.querySelectorAll('.set-wrap')].map(w => ({ w: snapInput(w.querySelector('[data-kind="w"]')), r: snapInput(w.querySelector('[data-kind="r"]')) }))
+    }));
+  }
+  function persistWorkout() {
+    if (workoutIndex === null || !plans[workoutIndex]) return;
+    try { kv.setItem(ACTIVE_KEY, JSON.stringify({ planId: plans[workoutIndex].id, start: workoutStart, min: workoutMin, snap: snapshotWorkout() })); } catch (e) {}
+  }
+  function restoreActiveWorkout() {
+    let st = null;
+    try { st = JSON.parse(kv.getItem(ACTIVE_KEY)); } catch (e) { st = null; }
+    if (!st || !st.planId) return;
+    const i = plans.findIndex(p => p.id === st.planId);
+    if (i < 0) { kv.setItem(ACTIVE_KEY, ''); return; }
+    openWorkout(i, st.snap);
+    workoutStart = st.start || Date.now();
+    startTimer();
+    workoutMin = false;
+    persistWorkout();
   }
   let setUid = 0;
   function renumberSets(li, ex) {
@@ -1850,7 +2341,7 @@
             if (kpField && wrap.contains(kpField)) closeKeypad();
             openRow = null;
             wrap.remove();
-            if (li) { renumberSets(li, ex); syncNoSets(li); }
+            if (li) { renumberSets(li, ex); syncNoSets(li); syncPlanSets(li); }
           };
           $('confirm-title').textContent = 'Set sicher löschen?'; showConfirm();
         });
@@ -1864,7 +2355,11 @@
         r.type = 'text'; r.inputMode = 'none'; r.readOnly = true; r.dataset.kind = 'r'; r.dataset.ex = ex.name; r.id = `r-${ei}-${uid}`; r.placeholder = '–';
         r.addEventListener('click', () => openKeypad(r));
         r.setAttribute('aria-label', `${ex.name}, Set ${s}, Wiederholungen`);
-        row.append(num, w, r);
+        const wb = document.createElement('span'); wb.className = 'w-box'; wb.append(w);
+        const rb = document.createElement('span'); rb.className = 'w-box'; rb.append(r);
+        const tr = document.createElement('span'); tr.className = 'set-trend';
+        row.append(num, wb, rb, tr);
+        boxFit.observe(wb); boxFit.observe(rb);
         wrap.append(trash, row);
         makeSwipeable(row, trash);
         return wrap;
@@ -1883,6 +2378,13 @@
     exMenuPos = { left, top: a.top };
   }
   const isPhone = () => true;
+  // Im Querformat sitzt das Zahlenfeld rechts statt unten (siehe CSS @media landscape)
+  const kpSide = () => { const kp = $('keypad'); return !!kp && !kp.hidden && kp.getBoundingClientRect().left > 0; };
+  window.addEventListener('resize', () => {
+    if ($('keypad').hidden) return;
+    document.body.style.setProperty('--kp-h', $('keypad').offsetHeight + 'px');
+    if (!$('exmenu').hidden) placeExMenu();
+  });
   function placeExMenu() {
     const sheet = document.querySelector('#exmenu .sheet');
     const phone = isPhone();
@@ -1890,7 +2392,10 @@
     if (phone) {
       const kp = $('keypad');
       sheet.style.left = ''; sheet.style.top = '';
-      sheet.style.bottom = kp && !kp.hidden ? kp.offsetHeight + 'px' : '0px';
+      const side = kpSide();
+      sheet.style.right = side ? kp.offsetWidth + 'px' : '';
+      sheet.style.width = side ? 'auto' : '';
+      sheet.style.bottom = kp && !kp.hidden && !side ? kp.offsetHeight + 'px' : '0px';
       return;
     }
     sheet.style.bottom = '';
@@ -2002,6 +2507,7 @@
     const c = li.querySelectorAll('.set-wrap').length;
     pe.sets = c || null;
     store();
+    persistWorkout();
   }
   function syncNoSets(li, n) {
     const c = n != null ? n : li.querySelectorAll('.set-wrap').length;
@@ -2012,7 +2518,7 @@
   let rangeChoice = null;
   const rangeText = r => r ? `${r[0]}–${r[1]}` : '';
   function setRepsHead(head, range) {
-    head.querySelector('.reps-label').textContent = range ? 'Wiederholungen ' : 'Wiederholungen';
+    head.querySelector('.reps-label').textContent = range ? 'WDH ' : 'WDH';
     head.querySelector('.rep-range').textContent = rangeText(range);
   }
   const MAX_RANGES = 6;
@@ -2104,11 +2610,68 @@
     store();
     const head = exMenuTarget.li.querySelector('.set-head');
     if (head) setRepsHead(head, ex.range);
+    reprefill(ex.name, true);
   }
   function isFilled(wrap) { return [...wrap.querySelectorAll('input')].some(i => i.value.trim()); }
   function removeSet() {
     if (!exMenuTarget || pendingSets <= minSets) return;
     pendingSets--; updateSetsView();
+  }
+  function openExStats(name) {
+    closeKeypad();
+    let ov = $('exs-dialog');
+    if (!ov) {
+      ov = document.createElement('div'); ov.id = 'exs-dialog'; ov.className = 'overlay'; ov.hidden = true;
+      const inner = document.createElement('div'); inner.className = 'exs-inner'; ov.append(inner);
+      document.body.append(ov);
+    }
+    const se = $('stats-ex');
+    ov.firstChild.append(se);
+    if (!$('exs-close')) {
+      const x = document.createElement('button'); x.id = 'exs-close'; x.className = 'icon-btn small'; x.setAttribute('aria-label', 'Schließen');
+      x.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+      x.addEventListener('click', closeExStats);
+      se.querySelector('.bar').append(x);
+    }
+    ov.hidden = false;
+    openStatsExercise(name);
+    ov.scrollTop = 0;
+  }
+  function closeExStats() {
+    const ov = $('exs-dialog');
+    if (!ov || ov.hidden) return;
+    ov.hidden = true;
+    const se = $('stats-ex'); se.hidden = true; $('stats').append(se);
+  }
+  let focusLi = null, focusScroll = 0;
+  function focusEx(li) {
+    if (!li) return;
+    const w = $('workout');
+    if (!focusLi) focusScroll = w.scrollTop;
+    if (focusLi !== li) {
+      document.querySelectorAll('#workout-list .workout-ex').forEach(x => x.classList.toggle('ex-away', x !== li));
+      focusLi = li;
+      w.scrollTop = 0;
+    }
+    $('finish-workout').classList.add('ex-away');
+  }
+  function revealField(input) {
+    const w = $('workout'), kp = $('keypad');
+    const limit = (kpSide() ? window.innerHeight : kp.getBoundingClientRect().top) - 16;
+    const topLimit = $('workout-bar').getBoundingClientRect().bottom + 8;
+    const r = input.getBoundingClientRect();
+    if (r.bottom > limit) w.scrollBy(0, r.bottom - limit);
+    else if (r.top < topLimit) w.scrollBy(0, r.top - topLimit);
+  }
+  function unfocusEx() {
+    if (!focusLi) return;
+    const li = focusLi, y = li.getBoundingClientRect().top;
+    document.querySelectorAll('#workout-list .workout-ex').forEach(x => x.classList.remove('ex-away'));
+    focusLi = null;
+    $('finish-workout').classList.remove('ex-away');
+    const w = $('workout');
+    w.scrollTop += li.getBoundingClientRect().top - y;
+    requestAnimationFrame(updateToBottom);
   }
   let kpField = null;
   function openKeypad(input) {
@@ -2118,15 +2681,18 @@
     if ((input.dataset.kind === 'range' || input.dataset.kind === 'step') && input.value) input.dataset.fresh = '1'; else delete input.dataset.fresh;
     updateStepKeys();
     const kind = input.dataset.kind;
-    const inDialog = kind === 'step' || kind === 'range';
+    const inDialog = kind === 'step' || kind === 'range' || !!input.closest('#orm-dialog');
     $('key-comma').disabled = !(kind === 'w' || kind === 'step');
     $('keypad').hidden = false;
     document.body.classList.toggle('kp-open', !inDialog);
     document.body.classList.toggle('kp-dialog', inDialog);
+    document.body.style.setProperty('--kp-h', $('keypad').offsetHeight + 'px');
     if (inDialog) { if (!$('exmenu').hidden) requestAnimationFrame(placeExMenu); return; }
+    const exLi = input.closest('.workout-ex');
+    if (exLi) { focusEx(exLi); requestAnimationFrame(() => revealField(input)); return; }
     requestAnimationFrame(() => {
       const r = input.getBoundingClientRect();
-      const limit = window.innerHeight - $('keypad').offsetHeight - 16;
+      const limit = (kpSide() ? window.innerHeight : window.innerHeight - $('keypad').offsetHeight) - 16;
       if (r.bottom > limit) (input.closest('#workout') || window).scrollBy({ top: r.bottom - limit, behavior: 'smooth' });
     });
   }
@@ -2135,26 +2701,28 @@
     kpField = null;
     $('keypad').hidden = true;
     document.body.classList.remove('kp-open', 'kp-dialog');
+    unfocusEx();
     if ($('exmenu') && !$('exmenu').hidden) requestAnimationFrame(placeExMenu);
   }
   function pressKey(k) {
     if (!kpField || !k) return;
+    const wasPf = !!kpField.dataset.pf;
+    delete kpField.dataset.pf;
     if (kpField.classList.contains('prev')) { kpField.classList.remove('prev'); kpField.value = ''; }
+    // Vorbelegter Wert vom letzten Training: erste Eingabe ersetzt ihn statt anzuhängen
+    else if (wasPf) kpField.value = '';
     if (kpField.dataset.fresh) { delete kpField.dataset.fresh; if (k !== 'del') kpField.value = ''; }
     let v = kpField.value.replace(/[^0-9,]/g, '');
     if (k === 'del') v = v.slice(0, -1);
     else if (k === ',') { if ((kpField.dataset.kind === 'w' || kpField.dataset.kind === 'step') && !v.includes(',')) v = (v || '0') + ','; }
     else {
-      const max = { w: 6, step: 5 }[kpField.dataset.kind] || 3;
+      const max = { w: 7, step: 5 }[kpField.dataset.kind] || 3;
       if (v.length < max) v = (v === '0' ? '' : v) + k;
     }
     kpField.value = v;
-    if (!v && kpField.dataset.prev) {
-      kpField.value = kpField.dataset.prev;
-      kpField.classList.add('prev');
-    }
     refreshArrow(kpField);
-    if (kpField.dataset.kind === 'step' || kpField.dataset.kind === 'range') kpField.dispatchEvent(new Event('input'));
+    if (kpField.dataset.kind === 'step' || kpField.dataset.kind === 'range' || kpField.closest('#orm-dialog')) kpField.dispatchEvent(new Event('input'));
+    persistWorkout();
     updateStepKeys();
   }
   const STEP_KEY = 'gym-steps';
@@ -2250,6 +2818,7 @@
       const { name, kind } = stepCtx;
       steps[name] = { ...(steps[name] || {}), [kind]: stepChoice };
       try { kv.setItem(STEP_KEY, JSON.stringify(steps)); } catch (e) {}
+      if (kind === 'w') reprefill(name);
     }
     closeStepDialog();
   }
@@ -2264,26 +2833,207 @@
     const n = has ? parseFloat(kpField.value.replace(',', '.')) || 0 : 0;
     $('key-plus').disabled = !kpField;
     $('key-minus').disabled = !has || n <= 0;
-    $('key-take').disabled = !(kpField && kpField.classList.contains('prev'));
+    $('key-take').disabled = !(kpField && (kpField.classList.contains('prev') || (!kpField.value && kpField.dataset.prev)));
   }
-  function refreshArrow(f) {
-    if (!f || !f.dataset.dir) return;
-    let done;
-    if (f.classList.contains('prev')) done = !!f.dataset.auto;
-    else {
-      const v = parseFloat(String(f.value).replace(',', '.')), b = parseFloat(String(f.dataset.base).replace(',', '.'));
-      done = !isNaN(v) && !isNaN(b) && (f.dataset.dir === 'down' ? v <= b : v >= b);
+  function setTrend(row, tr) {
+    const el = row.querySelector('.set-trend');
+    if (!el) return;
+    el.className = 'set-trend trend' + (tr ? ' ' + tr : '');
+    if (TREND_SVG[tr]) el.innerHTML = TREND_SVG[tr]; else el.textContent = tr ? '–' : '';
+    const label = { up: 'Steigerung', same: 'Gleich', down: 'Schwächer' }[tr];
+    if (label) { el.setAttribute('role', 'img'); el.setAttribute('aria-label', label); }
+    else { el.removeAttribute('role'); el.removeAttribute('aria-label'); }
+  }
+  // Schrift im Gewichts- und Wiederholungsfeld verkleinern, sobald die Zahlen nicht mehr hineinpassen
+  const fitCtx = document.createElement('canvas').getContext('2d');
+  function fitField(f) {
+    if (!f || !f.offsetWidth || !f.closest('.w-box')) return;
+    const ov = f.parentNode.querySelector('.auto-view'), el = ov || f;
+    f.style.fontSize = ''; el.style.fontSize = '';
+    const cs = getComputedStyle(el), base = parseFloat(cs.fontSize);
+    fitCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const width = t => fitCtx.measureText(String(t || '').replace(/[0-9]/g, '0')).width;
+    let room = el.offsetWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 4, need;
+    if (ov) {
+      const n = ov.querySelectorAll('svg').length;
+      room -= 2 * n * (parseFloat(cs.columnGap) || 0);
+      need = [...ov.querySelectorAll('span')].reduce((a, s) => a + width(s.textContent), n * base * .875);
     }
-    f.classList.toggle('go-done', done);
+    else need = width(f.value || f.placeholder);
+    if (need > room) el.style.fontSize = Math.max(8, Math.floor(base * room / need * 2) / 2) + 'px';
+  }
+  const boxFit = new ResizeObserver(es => es.forEach(e => fitField(e.target.querySelector('input'))));
+  // Steigerung je Satz (Feld hinten): mehr Gewicht im Wdh.-Bereich oder mehr Wiederholungen bei gleichem Gewicht = grüner Pfeil hoch, gleich = „=“, weniger = roter Pfeil runter
+  function refreshRep(row) {
+    if (!row) return;
+    const w = row.querySelector('[data-kind="w"]'), r = row.querySelector('[data-kind="r"]');
+    if (!w || !r) return;
+    // Wiederholungen vom letzten Mal nur vorschlagen, wenn das Gewicht gleich ist (z. B. nicht nach automatischer Steigerung)
+    const pw = v => parseFloat(String(v || '').replace(',', '.'));
+    const diffW = !!(w.value && w.dataset.last) && Math.abs(pw(w.value) - pw(w.dataset.last)) > 1e-9;
+    if (diffW) {
+      if (r.classList.contains('prev')) { r.classList.remove('prev'); r.value = ''; r.dataset.hid = '1'; }
+      if (!r.value) r.placeholder = '–';
+    } else {
+      // Feld leer gelöscht: alten Wert wieder grau anzeigen
+      if (!r.value && r.dataset.prev) { r.value = r.dataset.prev; r.classList.add('prev'); }
+      delete r.dataset.hid;
+      if (!r.value) r.placeholder = r.dataset.lastR || '–';
+    }
+    syncRepHist(r, w);
+    setTrend(row, null);
+    if (!r.value || r.classList.contains('prev') || r.value === '–') return;
+    const numEl = row.querySelector('.set-num'), idx = numEl ? parseInt(numEl.textContent, 10) - 1 : -1;
+    // Mehr Gewicht als beim letzten vollständigen Satz (Gewicht und Wdh. eingetragen) und mindestens die Untergrenze des Wdh.-Bereichs geschafft (ohne Bereich: immer) = Steigerung
+    {
+      const li = r.closest('.workout-ex'), pe = li && planEx(li), rg = pe && pe.range;
+      const ps = prevRealSet(w.dataset.ex, idx);
+      const cr0 = pw(r.value), cw0 = pw(w.value), lw0 = pw(ps && ps.w);
+      const heavier = isAssist(w.dataset.ex) ? cw0 < lw0 : cw0 > lw0;
+      if (![cr0, cw0, lw0].some(isNaN) && heavier) { setTrend(row, !rg || cr0 >= rg[0] ? 'up' : 'down'); return; }
+    }
+    // Vergleich mit dem letzten Training, in dem dieser Satz mit genau diesem Gewicht gemacht wurde (übersprungene oder leere Werte zählen nicht)
+    const p = v => parseFloat(String(v || '').replace(',', '.'));
+    const cr = p(r.value), cw = p(w.value);
+    let lr = NaN, lrAt = -Infinity;
+    if (!isNaN(cr) && !isNaN(cw) && idx >= 0) sessions.forEach(s => {
+      const set = s.data && s.data[r.dataset.ex] && s.data[r.dataset.ex][idx];
+      if (set && !isNaN(p(set.r)) && Math.abs(p(set.w) - cw) < 1e-9 && (s.at || 0) >= lrAt) { lr = p(set.r); lrAt = s.at || 0; }
+    });
+    setTrend(row, isNaN(lr) ? 'none' : cr > lr ? 'up' : cr < lr ? 'down' : 'same');
+  }
+  // Automatisch gesteigertes Gewicht: alt (dunkelgrau) → neu im Feld anzeigen, solange unverändert
+  const AV_ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5.5l6.5 6.5-6.5 6.5"/></svg>';
+  function syncAutoView(f) {
+    if (!f || f.dataset.kind !== 'w' || !f.parentNode) return;
+    const box = f.parentNode, isW = f.dataset.kind === 'w';
+    let ov = box.querySelector('.auto-view');
+    const old = isW ? (f.dataset.base || f.dataset.last) : f.dataset.lastR;
+    const untouched = isW ? !!f.dataset.pf : f.classList.contains('prev');
+    const autoUp = !!(isW && f.dataset.auto && f.dataset.pf && f.value !== old);
+    // Noch nichts eingetragen: vorletztes → letztes Training; danach: letztes → neu
+    const from = autoUp ? old : untouched ? f.dataset.last2 : old;
+    const show = box.classList.contains('w-box') && !!from && (!!f.value || !untouched);
+    f.classList.toggle('auto-shown', show);
+    if (!show) { if (ov) ov.remove(); return; }
+    if (!ov) { ov = document.createElement('span'); ov.className = 'auto-view'; ov.setAttribute('aria-hidden', 'true'); box.append(ov); }
+
+    ov.innerHTML = '<span class="av-old"></span>' + AV_ARROW + '<span class="av-new"></span>';
+    const pn = v => parseFloat(String(v || '').replace(',', '.'));
+    const a = pn(from), b = pn(f.value);
+    const up = !isNaN(a) && !isNaN(b) && (isAssist(f.dataset.ex) ? b < a : b > a);
+    ov.classList.toggle('auto', autoUp || up);
+    ov.querySelector('.av-old').textContent = from;
+    ov.querySelector('.av-new').textContent = f.value;
+  }
+  // Wiederholungs-Verlauf bei diesem Gewicht (solange noch nichts eingetragen): die letzten 4 Werte
+  function syncRepHist(r, w) {
+    const box = r.parentNode;
+    if (!box || !box.classList.contains('w-box')) return;
+    let ov = box.querySelector('.auto-view');
+    const row = r.closest('.set-row');
+    const numEl = row && row.querySelector('.set-num');
+    const idx = numEl ? parseInt(numEl.textContent, 10) - 1 : -1;
+    const pn = v => parseFloat(String(v || '').replace(',', '.'));
+    const hist = [];
+    if (r.classList.contains('prev') && r.value && idx >= 0 && w && w.value) {
+      const cw = pn(w.value), name = r.dataset.ex;
+      sessions.slice().sort((a, b) => (a.at || 0) - (b.at || 0)).forEach(s => {
+        const set = s.data && s.data[name] && s.data[name][idx];
+        if (set && !isNaN(pn(set.r)) && Math.abs(pn(set.w) - cw) < 1e-9) hist.push(String(set.r));
+      });
+    }
+    if (hist.length > 4) hist.splice(0, hist.length - 4);
+    const show = hist.length >= 2;
+    r.classList.toggle('auto-shown', show);
+    if (!show) { if (ov) ov.remove(); return; }
+    if (!ov) { ov = document.createElement('span'); ov.setAttribute('aria-hidden', 'true'); box.append(ov); }
+    ov.className = 'auto-view rep-hist';
+    ov.innerHTML = hist.map((v, i) => `<span class="${i === hist.length - 1 ? 'av-new' : 'av-old'}"></span>`).join(AV_ARROW);
+    ov.querySelectorAll('span').forEach((s, i) => { s.textContent = hist[i]; });
+    fitField(r);
+  }
+  // Strich-Taste immer genauso hoch wie die Zahnrad-Taste
+  try {
+    const syncSkip = () => {
+      const g = $('key-gear'), s = $('key-skip');
+      if (!g || !s) return;
+      const h = g.getBoundingClientRect().height;
+      if (!h) return;
+      Object.assign(s.style, { boxSizing: 'border-box', height: h + 'px', minHeight: h + 'px', maxHeight: h + 'px', paddingTop: '0', paddingBottom: '0', alignSelf: 'start' });
+    };
+    new ResizeObserver(syncSkip).observe($('key-gear'));
+    new MutationObserver(() => requestAnimationFrame(syncSkip)).observe($('keypad'), { attributes: true, attributeFilter: ['hidden'] });
+  } catch (e) {}
+  // „–“-Taste: Satz/Feld als übersprungen markieren
+  $('key-skip').addEventListener('click', () => {
+    if (!kpField) return;
+    delete kpField.dataset.pf;
+    kpField.classList.remove('prev');
+    kpField.value = '–';
+    refreshArrow(kpField);
+    updateStepKeys();
+    persistWorkout();
+  });
+  function refreshArrow(f) {
+    if (f) refreshRep(f.closest('.set-row'));
+    if (f) { syncAutoView(f); fitField(f); }
+    if (!f || !f.dataset.dir) return;
+    const v = parseFloat(String(f.value).replace(',', '.')), b = parseFloat(String(f.dataset.base).replace(',', '.'));
+    f.classList.toggle('go-done', !isNaN(v) && !isNaN(b) && (f.dataset.dir === 'down' ? v < b : v > b));
+  }
+  // Gewicht aus dem letzten Training vorbelegen: weiß, wenn der Wiederholungsbereich erreicht war (am oberen Ende plus Sprung bei „Automatisch steigern“), sonst grau
+  function prefillW(wIn, ex) {
+    const last = wIn.dataset.last, reps = parseInt(wIn.dataset.lastR, 10), down = isAssist(ex.name);
+    wIn.classList.remove('prev', 'go-up', 'go-down', 'go-done');
+    ['dir', 'base', 'auto'].forEach(k => { delete wIn.dataset[k]; });
+    syncAutoView(wIn);
+    wIn.removeAttribute('title');
+    wIn.setAttribute('aria-label', (wIn.getAttribute('aria-label') || '').split(', Ziel erreicht')[0]);
+    wIn.value = last; wIn.dataset.prev = last; wIn.dataset.pf = '1';
+    if (!ex.range || !(reps >= ex.range[0])) { wIn.classList.add('prev'); syncAutoView(wIn); return; }
+    if (reps < ex.range[1]) { syncAutoView(wIn); return; }
+    wIn.classList.add(down ? 'go-down' : 'go-up');
+    wIn.dataset.dir = down ? 'down' : 'up'; wIn.dataset.base = last;
+    const pw = parseFloat(String(last).replace(',', '.'));
+    if (settings.autoIncrease && !isNaN(pw)) {
+      const st = getStep(ex.name, 'w');
+      wIn.value = String(Math.max(0, Math.round((pw + (down ? -st : st)) * 100) / 100)).replace('.', ',');
+      wIn.dataset.auto = '1';
+    }
+    refreshArrow(wIn);
+    wIn.setAttribute('aria-label', wIn.getAttribute('aria-label') + (down ? ', Ziel erreicht, weniger Unterstützung möglich' : ', Ziel erreicht, mehr Gewicht möglich'));
+    wIn.title = down ? 'Ziel erreicht – weniger Unterstützung möglich' : 'Ziel erreicht – mehr Gewicht möglich';
+  }
+  // Satz heute schon gemacht (Wiederholungen eingetragen): Gewicht nicht mehr automatisch ändern
+  const repDone = r => !!r.value && !r.classList.contains('prev');
+  // rangeChanged: auch ein bestätigtes Gewicht neu berechnen, solange es noch dem letzten Training entspricht
+  function reprefill(name, rangeChanged) {
+    const pw = v => parseFloat(String(v || '').replace(',', '.'));
+    document.querySelectorAll('#workout-list input[data-kind="w"]').forEach(w => {
+      if (name && w.dataset.ex !== name) return;
+      const e = planEx(w.closest('.workout-ex'));
+      const row = w.closest('.set-row');
+      const open = w.dataset.pf || (rangeChanged && (!w.value || pw(w.value) === pw(w.dataset.last)));
+      if (e && open && w.dataset.last && !repDone(row.querySelector('[data-kind="r"]'))) prefillW(w, e);
+      refreshRep(row);
+      fitField(w);
+    });
+    persistWorkout();
   }
   function takePrev() {
-    if (!kpField || !kpField.classList.contains('prev')) return;
+    if (!kpField) return;
+    if (!kpField.value && kpField.dataset.prev) kpField.value = kpField.dataset.prev;
+    else if (!kpField.classList.contains('prev')) return;
+    delete kpField.dataset.pf;
     kpField.classList.remove('prev');
     refreshArrow(kpField);
     updateStepKeys();
+    persistWorkout();
   }
   function stepField(dir) {
     if (!kpField) return;
+    delete kpField.dataset.pf;
     kpField.value = kpField.value.replace(/[^0-9,]/g, '');
     kpField.classList.remove('prev');
     if (dir < 0 && !kpField.value) { refreshArrow(kpField); return; }
@@ -2293,15 +3043,18 @@
     kpField.value = String(next).replace('.', ',');
     refreshArrow(kpField);
     updateStepKeys();
+    persistWorkout();
   }
   function closeWorkout() {
     $('to-bottom').hidden = true; closeKeypad(); workoutIndex = null; $('workout').hidden = true; $('menu').hidden = false;
     document.body.classList.remove('workout-open');
     workoutStart = null; workoutMin = false; $('mini-workout').hidden = true; document.body.classList.remove('has-mini');
-    clearInterval(miniTimer); $('workout-time').textContent = '';
+    clearInterval(miniTimer); $('workout-time').textContent = ''; kv.setItem(ACTIVE_KEY, '');
+    try { localStorage.removeItem(ACTIVE_KEY); } catch (e) {}
   }
-  let workoutStart = null, workoutMin = false, miniTimer = null, workoutScroll = 0;
+  let workoutStart = null, workoutMin = false, miniTimer = null, workoutScroll = 0, persistTick = 0;
   function tickTimer() {
+    if (++persistTick % 5 === 0) persistWorkout();
     const t = fmtElapsed();
     $('workout-time').textContent = t;
     $('mini-time').textContent = t;
@@ -2313,7 +3066,7 @@
     const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s2 = sec % 60;
     return h ? `${h}:${String(m).padStart(2, '0')}:${String(s2).padStart(2, '0')}` : `${m}:${String(s2).padStart(2, '0')}`;
   }
-  function minimizeWorkout() {
+  function minimizeWorkout(noAnim) {
     if (workoutIndex === null) return;
     closeKeypad(); closeOpenRow();
     $('to-bottom').hidden = true;
@@ -2321,8 +3074,12 @@
     workoutMin = true;
     $('mini-name').textContent = plans[workoutIndex] ? plans[workoutIndex].name : '';
     $('mini-time').textContent = fmtElapsed();
-    $('mini-workout').hidden = false;
+    const mw = $('mini-workout');
+    mw.hidden = false;
+    mw.classList.remove('mini-in');
+    if (noAnim !== true) { void mw.offsetWidth; mw.classList.add('mini-in'); }
     document.body.classList.add('has-mini');
+    persistWorkout();
   }
   function restoreWorkout() {
     if (workoutIndex === null) return;
@@ -2330,6 +3087,7 @@
     workoutMin = false;
     $('mini-workout').hidden = true;
     document.body.classList.remove('has-mini');
+    persistWorkout();
     const w = $('workout'); w.style.opacity = '';
     w.style.transition = 'none'; w.style.transform = 'translateY(100%)';
     w.style.borderRadius = '18px 18px 0 0'; w.style.boxShadow = '0 -8px 30px rgba(0,0,0,.6)';
@@ -2351,19 +3109,43 @@
       if (!drag) return;
       dy = Math.max(0, e.clientY - startY);
       w.style.transform = `translateY(${dy}px)`;
+      if (dy > 4 && workoutIndex !== null) {
+        if (!previewing) { previewing = true; prepMini(); mwEl.classList.remove('mini-in'); mwEl.style.transition = 'none'; }
+        mwEl.style.opacity = String(Math.min(1, dy / 200));
+      }
       w.style.borderRadius = dy > 4 ? '18px 18px 0 0' : '';
       w.style.boxShadow = dy > 4 ? '0 -8px 30px rgba(0,0,0,.6)' : '';
     });
+    let previewing = false;
+    const mwEl = $('mini-workout');
+    const prepMini = () => {
+      $('mini-name').textContent = plans[workoutIndex] ? plans[workoutIndex].name : '';
+      $('mini-time').textContent = fmtElapsed();
+      mwEl.hidden = false;
+      document.body.classList.add('has-mini');
+    };
+    const resetSheet = () => { w.style.transition = ''; w.style.transform = ''; w.style.opacity = ''; w.style.borderRadius = ''; w.style.boxShadow = ''; };
+    const dismiss = () => {
+      previewing = false;
+      if (workoutIndex === null || still()) { minimizeWorkout(true); resetSheet(); return; }
+      closeKeypad(); closeOpenRow();
+      prepMini();
+      mwEl.classList.remove('mini-in');
+      mwEl.style.transition = 'opacity .2s ease'; mwEl.style.opacity = '1';
+      w.style.transition = 'transform .3s cubic-bezier(.3,.7,.2,1)';
+      w.style.transform = 'translateY(100%)';
+      setTimeout(() => { minimizeWorkout(true); resetSheet(); mwEl.style.transition = ''; mwEl.style.opacity = ''; }, 300);
+    };
     const end = () => {
       if (!drag) return;
       drag = false;
       const fast = dy > 30 && dy / Math.max(1, Date.now() - t0) > 0.5;
       w.style.transition = 'transform .22s ease';
       if (dy > 110 || fast || (onHandle && dy < 5)) {
-        w.style.transform = 'translateY(100%)';
-        setTimeout(() => { w.style.transition = ''; w.style.transform = ''; w.style.borderRadius = ''; w.style.boxShadow = ''; minimizeWorkout(); }, 220);
+        dismiss();
       } else {
         w.style.transform = '';
+        if (previewing) { previewing = false; mwEl.style.transition = 'opacity .2s ease'; mwEl.style.opacity = '0'; setTimeout(() => { if (workoutMin) return; mwEl.hidden = true; document.body.classList.remove('has-mini'); mwEl.style.transition = ''; mwEl.style.opacity = ''; }, 200); }
         setTimeout(() => { w.style.transition = ''; w.style.borderRadius = ''; w.style.boxShadow = ''; }, 200);
       }
     };
@@ -2538,6 +3320,9 @@
         const after = moved.getBoundingClientRect().top;
         $('workout').scrollBy(0, after - before);
         updateToBottom();
+        const wp = plans[workoutIndex];
+        if (wp) { const names = [...list.children].map(r => r.dataset.ex); wp.exercises.sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name)); store(); render(); }
+        persistWorkout();
       }
     };
   })();
@@ -2597,7 +3382,7 @@
     $('save-btn').disabled = !(name && selected().length) || dup;
   }
 
-  let editingIndex = null, editorFrom = null;
+  let editingIndex = null;
   let planDefaults = { name: 'Standardwerte', sets: null, range: null };
   const edEx = t => (t.idx === -1 ? planDefaults : chosen[t.idx]);
   function setDefaults(d) { planDefaults = { name: 'Standardwerte', sets: d && d.sets || null, range: d && d.range ? d.range.slice() : null }; renderQuick(); }
@@ -2614,17 +3399,16 @@
     const plan = editingIndex !== null ? plans[editingIndex] : null;
     $('plan-name').value = plan ? plan.name : '';
     $('editor-title').textContent = plan ? 'Trainingsplan bearbeiten' : 'Neuer Trainingsplan';
-    editorFrom = null;
     chosen = plan ? plan.exercises.map(e => ({ ...e })) : [];
     setDefaults(plan && plan.defaults);
     renderSelected(); checkSave();
     $('menu').hidden = true; $('editor').hidden = false;
   }
-  let returnToWorkout = null;
+  let returnToWorkout = null, workoutSnap = null, workoutSnapScroll = 0, workoutRanges = {};
   function closeEditor(savedId) {
     $('editor').hidden = true;
     if (wzEditing !== null) { wzBackFromEditor(); return; }
-    if (returnToWorkout !== null) { const i = returnToWorkout; returnToWorkout = null; openWorkout(i); }
+    if (returnToWorkout !== null) { const i = returnToWorkout; returnToWorkout = null; const sn = workoutSnap, sc = workoutSnapScroll; workoutSnap = null; openWorkout(i, sn); plans[i].exercises.forEach(e => { if (e.name in workoutRanges && workoutRanges[e.name] !== rangeText(e.range)) reprefill(e.name, true); }); $('workout').scrollTop = sc; persistWorkout(); }
     else $('menu').hidden = false;
   }
 
@@ -2635,22 +3419,46 @@
     $('ex-search').value = '';
     activeMuscle = null;
     $('pick-review').hidden = true; $('pick-main').hidden = false;
-    $('picker-title').textContent = 'Übungen auswählen'; $('new-ex-btn').hidden = false;
+    $('picker-title').textContent = 'Übungen auswählen'; $('chips').hidden = true;
     renderChips();
     renderExercises();
-    $('new-ex').hidden = true; $('new-ex-name').value = ''; $('new-ex-add').disabled = true; $('new-ex-hint').hidden = true;
     $('picker').hidden = false;
   }
+  let newExGroup = null;
+  function openNewEx() {
+    newExGroup = activeMuscle;
+    $('new-ex-name').value = '';
+    renderNewExGroups(); checkNewEx();
+    $('newex-dialog').hidden = false;
+  }
+  function renderNewExGroups() {
+    const box = $('new-ex-groups');
+    box.innerHTML = '';
+    GROUPS.forEach(g => {
+      const on = newExGroup === g;
+      const c = document.createElement('button');
+      c.className = 'chip' + (on ? ' on' : '');
+      c.textContent = g;
+      c.setAttribute('role', 'radio'); c.setAttribute('aria-checked', String(on));
+      c.addEventListener('click', () => { newExGroup = g; renderNewExGroups(); checkNewEx(); });
+      box.append(c);
+    });
+  }
+  function checkNewEx() {
+    const n = $('new-ex-name').value.trim(), dup = !!n && exExists(n);
+    $('new-ex-hint').hidden = !dup;
+    $('new-ex-add').disabled = !n || dup || !newExGroup;
+  }
+  function closeNewEx() { $('new-ex-name').blur(); $('newex-dialog').hidden = true; }
   function addCustomEx() {
     const name = $('new-ex-name').value.trim();
-    if (!name || exExists(name)) return;
-    if (!allEx().includes(name)) {
-      customEx.push(name); storeEx();
-      if (activeMuscle) { customGroups[name] = activeMuscle; EX_MUSCLES[name] = [activeMuscle]; try { kv.setItem(CG_KEY, JSON.stringify(customGroups)); } catch (e) {} }
-    }
+    if (!name || exExists(name) || !newExGroup) return;
+    customEx.push(name); storeEx();
+    customGroups[name] = newExGroup; EX_MUSCLES[name] = [newExGroup];
+    try { kv.setItem(CG_KEY, JSON.stringify(customGroups)); } catch (e) {}
     if (!pickSel.includes(name)) pickSel = pickSel.concat(name);
+    closeNewEx();
     renderExercises();
-    $('new-ex-name').value = ''; $('new-ex-add').disabled = true; $('new-ex').hidden = true;
   }
   function closePicker() { $('picker').hidden = true; }
   let pickerTaken = [];
@@ -2699,11 +3507,23 @@
       c.textContent = d;
       const key = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       c.dataset.date = key;
-      if (trained.has(key)) {
+      if (key < dateKey(new Date())) c.classList.add('past');
+      if (calPick) {
+        if (key === calPickSel) c.classList.add('pick-sel');
+        else if (pickPreviewId(key)) { const ring = document.createElement('i'); ring.className = 'plan-ring'; c.append(ring); }
+      } else if (trained.has(key)) {
         c.classList.add('trained');
         c.setAttribute('role', 'button'); c.tabIndex = 0;
         c.setAttribute('aria-label', `${c.getAttribute('aria-label') || `${d}. ${MONTHS[m]} ${y}`}, Training: ${trained.get(key).join(', ')}`);
         c.title = 'Training: ' + trained.get(key).join(', ');
+      } else if (key >= dateKey(new Date())) {
+        const pid = plannedPlanId(key), pl = pid && plans.find(p => p.id === pid);
+        if (pl) {
+          c.classList.add('planned');
+          c.setAttribute('role', 'button'); c.tabIndex = 0;
+          c.setAttribute('aria-label', `${d}. ${MONTHS[m]} ${y}, geplant: ${pl.name}`);
+          const ring = document.createElement('i'); ring.className = 'plan-ring'; c.append(ring);
+        }
       }
       grid.append(c);
     }
@@ -2780,6 +3600,7 @@
   function renderStats() {
     $('stats-main').hidden = false; $('stats-plan').hidden = true; $('stats-ex').hidden = true;
     document.querySelectorAll('.seg[data-seg]').forEach(b => { const on = b.dataset.seg === statsSeg; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    if (statsSeg === 'orm') { renderOrmList(); return; }
     const list = $('stats-list');
     list.innerHTML = '';
     const items = statsSeg === 'ex' ? exercisesWithData() : plans;
@@ -2816,6 +3637,162 @@
     $('stats-empty').hidden = items.length > 0;
     $('stats-empty').textContent = statsSeg === 'ex' ? 'Noch keine Übungen mit gespeicherten Werten. Schließe ein Training mit „Speichern und Beenden“ ab, dann erscheinen die Übungen hier.' : 'Noch keine Pläne.';
   }
+  // ---- 1RM: echtes Maximum (1 Wdh.) und Schätzung aus Sätzen (Epley: Gewicht × (1 + Wdh./30))
+  const ORM_KEY = 'gym-orm';
+  const ORM_EX = ['Kreuzheben', 'Bankdrücken', 'Straight Curls', 'Kniebeuge'];
+  let ormData = {};
+  try { ormData = JSON.parse(kv.getItem(ORM_KEY)) || {}; } catch (e) { ormData = {}; }
+  const storeOrm = () => { try { kv.setItem(ORM_KEY, JSON.stringify(ormData)); } catch (e) {} };
+  const ormEst = (w, r) => r <= 1 ? w : w * (1 + r / 30);
+  const kgTxt = n => fmtNum(n) + ' kg';
+  const fullDate = t => { const d = new Date(t); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
+  function ormPoints(name) {
+    const est = [], real = [];
+    (ormData[name] || []).forEach(e => {
+      const w = num(e.w), r = num(e.r);
+      if (!(w > 0 && r > 0)) return;
+      (r <= 1 ? real : est).push({ at: e.at, v: ormEst(w, r) });
+    });
+    sessions.forEach(s => {
+      const d = s.data && s.data[name];
+      if (!d) return;
+      let best = null;
+      d.forEach(set => {
+        const w = num(set.w), r = num(set.r);
+        if (!(w > 0 && r > 0) || r > 10) return;
+        const v = ormEst(w, r);
+        if (!best || v > best.v) best = { v, r };
+      });
+      if (best) (best.r <= 1 ? real : est).push({ at: s.at || parseKey(s.date).getTime(), v: best.v });
+    });
+    est.sort((a, b) => a.at - b.at); real.sort((a, b) => a.at - b.at);
+    return { est, real };
+  }
+  function renderOrmList() {
+    const list = $('stats-list');
+    list.innerHTML = '';
+    ORM_EX.forEach(name => {
+      const { est, real } = ormPoints(name);
+      const li = document.createElement('li');
+      li.className = 'stats-row tap'; li.tabIndex = 0; li.setAttribute('role', 'button');
+      const text = document.createElement('div'); text.className = 'plan-text';
+      const n = document.createElement('div'); n.className = 'plan-name'; n.textContent = name;
+      text.append(n);
+      const vals = document.createElement('div'); vals.className = 'orm-vals';
+      if (est.length) { const s = document.createElement('span'); s.className = 'orm-est'; s.textContent = '≈ ' + kgTxt(est[est.length - 1].v); vals.append(s); }
+      const b = document.createElement('b'); b.textContent = real.length ? kgTxt(Math.max(...real.map(p => p.v))) : '–';
+      vals.append(b);
+      li.append(text, vals);
+      const open = () => openOrm(name);
+      li.addEventListener('click', open);
+      li.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      list.append(li);
+    });
+    $('stats-empty').hidden = true;
+  }
+  let ormName = null;
+  function ormInput() {
+    const w = num($('orm-w').value), rs = $('orm-r').value.trim();
+    const r = rs ? parseInt(rs, 10) : 1;
+    return w > 0 && r >= 1 && r <= 30 ? { w, r } : null;
+  }
+  function openOrm(name) {
+    ormName = name;
+    let ov = $('orm-dialog');
+    if (!ov) {
+      ov = document.createElement('div'); ov.id = 'orm-dialog'; ov.className = 'overlay'; ov.hidden = true;
+      ov.innerHTML = '<div class="sheet orm-sheet" role="dialog" aria-modal="true" aria-labelledby="orm-title">'
+        + '<div class="bar"><h2 id="orm-title"></h2><button class="icon-btn small" id="orm-close" aria-label="Schließen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
+        + '<div class="legend"><span><i></i>Maximum</span><span><i class="best"></i>Geschätzt</span></div>'
+        + '<div class="orm-chart" id="orm-chart"></div>'
+        + '<div class="orm-form">'
+        + '<label><span class="label">Gewicht (kg)</span><input type="text" id="orm-w" data-kind="w" inputmode="none" readonly autocomplete="off" placeholder="–"></label>'
+        + '<label><span class="label">Wiederholungen</span><input type="text" id="orm-r" data-kind="r" inputmode="none" readonly autocomplete="off" placeholder="1"></label>'
+        + '<label class="orm-date"><span class="label">Datum</span><input type="date" id="orm-d"></label>'
+        + '</div>'
+        + '<button class="save-sheet-btn" id="orm-add" disabled>Eintragen</button>'
+        + '<ul class="list orm-entries" id="orm-entries"></ul>'
+        + '</div>';
+      document.body.append(ov);
+      const close = () => { closeKeypad(); ov.hidden = true; };
+      $('orm-close').addEventListener('click', close);
+      ['orm-w', 'orm-r'].forEach(id => $(id).addEventListener('click', () => openKeypad($(id))));
+      $('orm-d').addEventListener('focus', () => closeKeypad());
+      ov.addEventListener('click', e => { if (e.target === ov) close(); });
+      const upd = () => { $('orm-add').disabled = !ormInput(); };
+      ['orm-w', 'orm-r'].forEach(id => $(id).addEventListener('input', upd));
+      $('orm-add').addEventListener('click', () => {
+        const v = ormInput();
+        if (!v || !ormName) return;
+        const dv = $('orm-d').value;
+        const d = dv ? parseKey(dv) : new Date(); d.setHours(12, 0, 0, 0);
+        (ormData[ormName] = ormData[ormName] || []).push({ id: newId(), at: d.getTime(), w: String(v.w).replace('.', ','), r: v.r });
+        storeOrm();
+        closeKeypad();
+        $('orm-w').value = ''; $('orm-r').value = ''; upd();
+        renderOrm(); renderStats();
+      });
+    }
+    $('orm-title').textContent = name;
+    $('orm-w').value = ''; $('orm-r').value = ''; $('orm-d').value = dateKey(new Date());
+    $('orm-add').disabled = true;
+    ov.hidden = false;
+    renderOrm();
+    ov.querySelector('.sheet').scrollTop = 0;
+  }
+  function renderOrm() {
+    if (!ormName) return;
+    const { est, real } = ormPoints(ormName);
+    drawOrmChart($('orm-chart'), est, real);
+    const ul = $('orm-entries');
+    ul.innerHTML = '';
+    openRow = null;
+    (ormData[ormName] || []).slice().sort((a, b) => b.at - a.at).forEach(e => {
+      const w = num(e.w), r = num(e.r);
+      const li = document.createElement('li'); li.className = 'plan-row orm-row';
+      const row = document.createElement('div'); row.className = 'plan-content orm-content';
+      const d = document.createElement('span'); d.className = 'd'; d.textContent = fullDate(e.at);
+      const v = document.createElement('span'); v.className = 'v'; v.textContent = r > 1 ? `${e.w} kg × ${r}` : `${e.w} kg`;
+      row.append(d, v);
+      if (r > 1) { const x = document.createElement('span'); x.className = 'e'; x.textContent = '≈ ' + kgTxt(ormEst(w, r)); row.append(x); }
+      const del = document.createElement('button'); del.className = 'trash'; del.setAttribute('aria-label', 'Eintrag löschen'); del.tabIndex = -1;
+      del.innerHTML = TRASH_SVG;
+      li.append(del, row);
+      makeSwipeable(row, del);
+      del.addEventListener('click', () => {
+        const name = ormName;
+        pendingDelete = () => { ormData[name] = (ormData[name] || []).filter(x => x.id !== e.id); storeOrm(); renderOrm(); renderStats(); };
+        $('confirm-title').textContent = 'Eintrag sicher löschen?';
+        showConfirm();
+      });
+      ul.append(li);
+    });
+  }
+  function drawOrmChart(box, est, real) {
+    const all = est.concat(real);
+    if (!all.length) { box.innerHTML = ''; return; }
+    const W = Math.max(260, box.clientWidth || 320), H = 190, pl = 44, pr = 12, pt = 10, pb = 22;
+    const t0 = Math.min(...all.map(p => p.at)), t1 = Math.max(...all.map(p => p.at));
+    const x = t => t1 === t0 ? pl + (W - pl - pr) / 2 : pl + (t - t0) / (t1 - t0) * (W - pl - pr);
+    const [ra, rb] = autoRange(all.map(p => p.v));
+    const step = niceStep(rb - ra) || 5;
+    const y = v => pt + (H - pt - pb) * (1 - (v - ra) / (rb - ra));
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf 1RM">`;
+    for (let v = ra; v <= rb + 1e-9; v += step) {
+      const yy = y(v).toFixed(1);
+      svg += `<line class="g" x1="${pl}" x2="${W - pr}" y1="${yy}" y2="${yy}"/><text class="t" x="${pl - 8}" y="${(+yy + 4).toFixed(1)}" text-anchor="end">${fmtNum(v)}</text>`;
+    }
+    const line = (pts, cls) => pts.length > 1 ? `<path class="${cls}" d="${pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.at).toFixed(1)},${y(p.v).toFixed(1)}`).join('')}"/>` : '';
+    svg += line(est, 'est') + line(real, 'real');
+    est.forEach(p => { svg += `<circle class="est-dot" cx="${x(p.at).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="3"/>`; });
+    real.forEach(p => { svg += `<circle class="real-dot" cx="${x(p.at).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4"/>`; });
+    const sd = t => shortDate(new Date(t));
+    svg += `<text class="t" x="${pl}" y="${H - 4}" text-anchor="start">${sd(t0)}</text>`;
+    if (t1 !== t0) svg += `<text class="t" x="${W - pr}" y="${H - 4}" text-anchor="end">${sd(t1)}</text>`;
+    svg += '</svg>';
+    box.innerHTML = svg;
+  }
+  document.querySelectorAll('.seg[data-seg="orm"]').forEach(b => b.addEventListener('click', () => { statsSeg = 'orm'; renderStats(); }));
   const DEMO_LP = (() => {
     const w = [80, 80, 80, 82.5, 82.5, 82.5, 82.5, 85, 85, 85, 85, 87.5];
     const r1 = [6, 7, 8, 6, 6, 7, 8, 6, 5, 7, 8, 6], r2 = [6, 6, 7, 6, 6, 6, 7, 6, 5, 6, 7, 6], r3 = [6, 6, 6, 5, 6, 6, 6, 5, 5, 6, 6, 6];
@@ -3091,6 +4068,7 @@
   let metric = 'orm';
   $('stats-back').addEventListener('click', renderStats);
   function showTab(name) {
+    calPick = calPickPending; calPickPending = null;
     ['menu', 'calendar', 'stats', 'settings'].forEach(t => { $(t).hidden = t !== name; });
     document.querySelectorAll('#tabs .tab').forEach(b => {
       const on = b.dataset.tab === name;
@@ -3099,16 +4077,75 @@
     });
     window.scrollTo(0, 0);
     if (name === 'calendar') initCalendar();
+    updatePickUI();
     if (name === 'stats') renderStats();
+    if (name === 'menu') showMenuView('home');
   }
   document.querySelectorAll('#tabs .tab').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
   $('set-auto').checked = !!settings.autoIncrease;
-  $('set-auto').addEventListener('change', e => { settings.autoIncrease = e.target.checked; storeSettings(); });
-  $('sec-splits').addEventListener('click', () => toggleSection('sec:splits'));
-  $('sec-plans').addEventListener('click', () => toggleSection('sec:plans'));
-  const ND_TITLES = { 'nd-choose': 'Neues Training', 'nd-type': 'Neuer Trainingssplit', 'nd-tpl-panel': 'Split-Vorlage', 'nd-wz1': 'Pläne', 'nd-wz2': 'Ablauf', 'nd-wz3': 'Übungen' };
-  const ND_BACK = { 'nd-type': 'nd-choose', 'nd-tpl-panel': 'nd-type', 'nd-wz1': 'nd-type', 'nd-wz2': 'nd-wz1', 'nd-wz3': 'nd-wz2' };
-  let ndCur = 'nd-choose';
+  $('set-auto').addEventListener('change', e => { settings.autoIncrease = e.target.checked; storeSettings(); reprefill(); });
+  // ---- Hauptmenü: Splits und Pläne öffnen jeweils eine eigene Ansicht (keine Aufklapp-Pfeile mehr)
+  collapsed.forEach(k => { if (!String(k).startsWith('sec:')) collapsed.delete(k); });
+  toggleCollapsed = () => {};
+  const menuHomeBar = $('menu').querySelector(':scope > .bar');
+  const menuSplitUl = $('split-list'), menuPlanUl = $('plan-list');
+  $('menu').querySelectorAll('.plan-section').forEach(s => s.remove());
+  const ARROW_R = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  const ARROW_L = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
+  const PLUS_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  const menuNav = document.createElement('div'); menuNav.className = 'menu-nav';
+  const navCount = {};
+  [['splits', 'Splits'], ['plans', 'Pläne']].forEach(([key, label]) => {
+    const b = document.createElement('button'); b.className = 'menu-nav-item';
+    const l = document.createElement('span'); l.textContent = label;
+    const r = document.createElement('span'); r.className = 'nav-right';
+    const c = document.createElement('span'); navCount[key] = c;
+    r.append(c); r.insertAdjacentHTML('beforeend', ARROW_R);
+    b.append(l, r);
+    b.addEventListener('click', () => showMenuView(key));
+    menuNav.append(b);
+  });
+  const menuSubs = {};
+  [['splits', 'Splits', menuSplitUl, 'Noch keine Splits. Über + legst du einen an.', 'Neuen Split erstellen', ndNewSplit], ['plans', 'Pläne', menuPlanUl, 'Noch keine Pläne. Über + legst du einen an.', 'Neuen Plan erstellen', () => { openEditor(); window.scrollTo(0, 0); }]].forEach(([key, title, ul, emptyText, addLabel, onAdd]) => {
+    const el = document.createElement('div'); el.className = 'menu-sub'; el.hidden = true;
+    const bar = document.createElement('div'); bar.className = 'menu-sub-bar';
+    const left = document.createElement('div'); left.className = 'left';
+    const back = document.createElement('button'); back.className = 'icon-btn small'; back.setAttribute('aria-label', 'Zurück'); back.innerHTML = ARROW_L;
+    back.addEventListener('click', () => showMenuView('home'));
+    const h = document.createElement('h1'); h.textContent = title;
+    left.append(back, h);
+    const add = document.createElement('button'); add.className = 'icon-btn small'; add.setAttribute('aria-label', addLabel); add.innerHTML = PLUS_ICON;
+    add.addEventListener('click', onAdd);
+    bar.append(left, add);
+    const empty = document.createElement('p'); empty.className = 'empty'; empty.textContent = emptyText;
+    el.append(bar, ul, empty);
+    menuSubs[key] = { el, empty };
+  });
+  startCardEl = document.createElement('button'); startCardEl.className = 'start-card'; startCardEl.hidden = true;
+  startCardEl.innerHTML = '<span class="sc-text"><span class="sc-label">Heute geplant</span><span class="sc-name"></span></span><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+  startCardEl.addEventListener('click', () => {
+    if (startCardEl._rest) return;
+    if (workoutIndex !== null) { restoreWorkout(); return; }
+    const i = plans.findIndex(p => p.id === startCardEl._planId);
+    if (i < 0) return;
+    pendingStart = i; $('start-dialog').hidden = false;
+  });
+  startDivEl = document.createElement('div'); startDivEl.className = 'start-div'; startDivEl.hidden = true;
+  $('menu').append(startCardEl, startDivEl, menuNav, menuSubs.splits.el, menuSubs.plans.el);
+  function showMenuView(v) {
+    menuView = v;
+    menuHomeBar.hidden = menuNav.hidden = v !== 'home';
+    renderStartCard();
+    Object.keys(menuSubs).forEach(k => { menuSubs[k].el.hidden = v !== k; });
+    window.scrollTo(0, 0);
+  }
+  function updateMenuNav() {
+    menuSubs.splits.empty.hidden = true;
+    menuSubs.plans.empty.hidden = true;
+  }
+  const ND_TITLES = { 'nd-type': 'Neuer Trainingssplit', 'nd-tpl-panel': 'Split-Vorlage', 'nd-wz1': 'Pläne', 'nd-wz2': 'Ablauf', 'nd-wz3': 'Übungen' };
+  const ND_BACK = { 'nd-tpl-panel': 'nd-type', 'nd-wz1': 'nd-type', 'nd-wz2': 'nd-wz1', 'nd-wz3': 'nd-wz2' };
+  let ndCur = 'nd-type';
   function ndShow(id) {
     const ov = $('new-dialog');
     if (ov.hidden) { ov.classList.toggle('popover', isPhone()); ov.classList.toggle('bottom-sheet', isPhone()); ov.querySelector('.sheet').classList.remove('nd-full'); }
@@ -3150,48 +4187,18 @@
     sheet.addEventListener('pointercancel', end);
   })();
   const soloPlans = () => plans.filter(p => !inSplit(p.id));
-  $('add-btn').addEventListener('click', () => ndShow('nd-choose'));
   $('nd-close').addEventListener('click', () => askAbort(ndClose));
   $('nd-back').addEventListener('click', () => {
     if (!ND_BACK[ndCur]) return;
-    if (ndCur === 'nd-type') $('new-dialog').querySelector('.sheet').classList.remove('nd-full');
     ndShow(ndCur === 'nd-wz1' && wz && wz.preset ? 'nd-tpl-panel' : ND_BACK[ndCur]);
   });
-  const GROW = '.34s cubic-bezier(.2,.8,.2,1)';
   const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  $('nd-single').addEventListener('click', () => {
-    const ov = $('new-dialog'), sheet = ov.querySelector('.sheet');
-    const top = ov.classList.contains('bottom-sheet') && !still() ? sheet.getBoundingClientRect().top : 0;
-    ov.hidden = true; sheet.classList.remove('nd-full');
-    openEditor(); editorFrom = 'new';
-    window.scrollTo(0, 0);
-    if (!top) return;
-    const ed = $('editor');
-    document.documentElement.style.overflow = 'hidden';
-    const bg = document.createElement('div'); bg.className = 'grow-bg'; bg.style.top = top + 'px';
-    document.body.append(bg);
-    ed.style.position = 'relative'; ed.style.zIndex = '31'; ed.style.transform = `translateY(${top}px)`;
-    void ed.offsetHeight;
-    bg.style.transition = `top ${GROW}, background-color ${GROW}, border-radius ${GROW}`;
-    bg.style.top = '0px'; bg.style.backgroundColor = 'var(--bg)'; bg.style.borderRadius = '0';
-    ed.style.transition = `transform ${GROW}`; ed.style.transform = 'translateY(0)';
-    setTimeout(() => { bg.remove(); document.documentElement.style.overflow = ''; ['position', 'zIndex', 'transform', 'transition'].forEach(k => { ed.style[k] = ''; }); }, 360);
-  });
-  $('nd-split').addEventListener('click', () => {
-    const ov = $('new-dialog'), sheet = ov.querySelector('.sheet');
-    if (!ov.classList.contains('bottom-sheet') || still()) { sheet.classList.add('nd-full'); ndShow('nd-type'); return; }
-    const top = sheet.getBoundingClientRect().top;
-    sheet.style.transition = 'none';
+  function ndNewSplit() {
     ndShow('nd-type');
+    const sheet = $('new-dialog').querySelector('.sheet');
     sheet.classList.add('nd-full');
-    sheet.style.transform = `translateY(${top}px)`;
-    sheet.style.backgroundColor = 'var(--sheet)'; sheet.style.borderRadius = '18px 18px 0 0';
-    void sheet.offsetHeight;
-    sheet.style.transition = `transform ${GROW}, background-color ${GROW}, border-radius ${GROW}`;
-    sheet.style.transform = 'translateY(0)';
-    sheet.style.backgroundColor = 'var(--bg)'; sheet.style.borderRadius = '0';
-    setTimeout(() => { ['transition', 'transform', 'backgroundColor', 'borderRadius'].forEach(k => { sheet.style[k] = ''; }); }, 360);
-  });
+    sheet.classList.remove('nd-in'); void sheet.offsetWidth; sheet.classList.add('nd-in');
+  }
   $('new-dialog').addEventListener('click', e => { if (e.target === $('new-dialog')) ndClose(); });
   $('nd-tpl').addEventListener('click', () => ndShow('nd-tpl-panel'));
   // ---- Split-Assistent
@@ -3203,7 +4210,7 @@
     const names = preset ? ['Oberkörper', 'Unterkörper'].map(n => uniqueName(n, taken)) : ['', ''];
     wz = {
       preset, name: preset ? uniqueName('Oberkörper / Unterkörper', splits.map(sp => sp.name.trim())) : '',
-      count: 2, plans: names.map(n => ({ key: newId(), name: n, exercises: [] })),
+      count: preset ? 2 : null, plans: (preset ? names : []).map(n => ({ key: newId(), name: n, exercises: [] })),
       mode: 'week', week: Array(7).fill(null), cycle: null
     };
     $('wz-name').value = wz.name;
@@ -3268,7 +4275,7 @@
     if (names.some((x, i) => x && names.indexOf(x) !== i)) msg = 'Zwei Pläne haben denselben Namen.';
     else { const d = names.find(x => x && plans.some(p => !wzOwn(p.id) && p.name.trim() === x)); if (d) msg = `Einen Plan „${d}“ gibt es schon.`; }
     $('wz-names-hint').textContent = msg; $('wz-names-hint').hidden = !msg;
-    $('wz1-next').disabled = !n || dupSplit || !!msg || names.some(x => !x);
+    $('wz1-next').disabled = !n || dupSplit || !!msg || !names.length || names.some(x => !x);
   }
   $('wz-name').addEventListener('input', wzCheck1);
   $('wz-add-plan').addEventListener('click', () => {
@@ -3386,7 +4393,6 @@
     editingIndex = null;
     $('plan-name').value = p.name;
     $('editor-title').textContent = 'Neuer Trainingsplan';
-    editorFrom = null;
     chosen = p.exercises.map(e => ({ ...e }));
     setDefaults(p.defaults);
     renderSelected(); checkSave();
@@ -3420,6 +4426,7 @@
     const edit = wz.editId ? splits.find(x => x.id === wz.editId) : null;
     if (edit) Object.assign(edit, { name: wz.name, planIds: wz.plans.map(p => idOf[p.key]), schedule });
     else splits.push({ id: newId(), name: uniqueName(wz.name, splits.map(sp => sp.name.trim())), planIds: wz.plans.map(p => idOf[p.key]), schedule });
+    if (edit && settings.priority && settings.priority.splitId === edit.id && schedule.mode === 'cycle' && !settings.priority.start) { settings.priority.start = dateKey(new Date()); storeSettings(); }
     wz = null;
     store(); storeSplits(); render(); ndClose();
   });
@@ -3427,10 +4434,7 @@
   $('cancel-btn').addEventListener('click', () => askAbort(() => closeEditor()));
   $('quick-sets').addEventListener('click', () => { if (!openRow) openExMenuEditor(-1, $('quick-sets'), 'sets'); });
   $('quick-range').addEventListener('click', () => { if (!openRow) openExMenuEditor(-1, $('quick-range'), 'range'); });
-  $('editor-back').addEventListener('click', () => {
-    if (editorFrom === 'new') { editorFrom = null; $('editor').hidden = true; $('menu').hidden = false; ndShow('nd-choose'); return; }
-    closeEditor();
-  });
+  $('editor-back').addEventListener('click', () => closeEditor());
   $('plan-name').addEventListener('input', checkSave);
   $('add-ex-btn').addEventListener('click', openPicker);
   $('close-picker').addEventListener('click', () => askAbort(closePicker));
@@ -3501,7 +4505,12 @@
     if (k === 'step') { if (stepInputVal()) addStep(); else closeKeypad(); return; }
     if (k === 'range' && kpField === $('range-to')) { if (rangeValid()) addRange(); else closeKeypad(); return; }
     const fields = k === 'range' ? [$('range-from'), $('range-to')] : [...document.querySelectorAll('#workout-list input')];
-    const next = fields[fields.indexOf(kpField) + 1];
+    // Gewichte, die schon drinstehen, überspringen: Weiter geht dann direkt zu den Wiederholungen des nächsten Satzes
+    let next = null;
+    for (let i = fields.indexOf(kpField) + 1; i < fields.length && !next; i++) {
+      if (fields[i].dataset.kind === 'w' && fields[i].value.trim()) continue;
+      next = fields[i];
+    }
     if (next) openKeypad(next); else closeKeypad();
   });
   $('key-minus').addEventListener('click', () => stepField(-1));
@@ -3526,12 +4535,17 @@
   });
   $('summary-done').addEventListener('click', () => {
     $('summary').hidden = true;
-    if (summaryReturn === 'calendar') { ['menu', 'calendar', 'stats', 'settings'].forEach(t => { $(t).hidden = t !== 'calendar'; }); window.scrollTo(0, calScroll); }
+    if (summaryReturn === 'calendar') { ['menu', 'calendar', 'stats', 'settings'].forEach(t => { $(t).hidden = t !== 'calendar'; }); calLoading = true; window.scrollTo(0, calScroll);
+      requestAnimationFrame(() => requestAnimationFrame(() => { window.scrollTo(0, calScroll); calLoading = false; updateCalYear(); }));
+      if (reopenDay && sessions.some(s => s.date === reopenDay)) { dayOpen = reopenDay; renderDayList(dayOpen); $('day-dialog').hidden = false; }
+      reopenDay = null;
+    }
     else showTab('menu');
   });
-  let calScroll = 0;
+  let calScroll = 0, reopenDay = null;
   function openSession(s) {
     calScroll = window.scrollY;
+    reopenDay = dayOpen;
     $('day-dialog').hidden = true;
     $('calendar').hidden = true;
     showSummary({ name: s.plan }, s.data, s.at, 'calendar', s.dur);
@@ -3543,6 +4557,7 @@
     const box = $('day-list');
     box.innerHTML = '';
     openRow = null;
+    const tag = document.createElement('p'); tag.className = 'day-tag'; tag.textContent = 'Abgeschlossen'; box.append(tag);
     list.forEach(s => {
       const row = document.createElement('div');
       row.className = 'plan-row day-row';
@@ -3584,6 +4599,30 @@
     window.scrollTo(0, y);
   }
   $('cal-months').addEventListener('click', e => {
+    if (calPick) {
+      const cd = e.target.closest('.cal-day');
+      if (!cd || cd.classList.contains('past')) return;
+      calPickSel = cd.dataset.date;
+      refreshCalendarKeepScroll();
+      $('cal-pick-ok').disabled = false;
+      return;
+    }
+    const pd = e.target.closest('.cal-day.planned');
+    if (pd) {
+      const pid = plannedPlanId(pd.dataset.date), pl = plans.find(p => p.id === pid);
+      if (!pl) return;
+      dayOpen = null;
+      const [py, pm, pdd] = pd.dataset.date.split('-').map(Number);
+      $('day-title').textContent = `${pdd}. ${MONTHS[pm - 1]} ${py}`;
+      const box = $('day-list'); box.innerHTML = '';
+      const tag = document.createElement('p'); tag.className = 'day-tag'; tag.textContent = 'Geplant'; box.append(tag);
+      const row = document.createElement('div'); row.className = 'plan-row day-row';
+      const b = document.createElement('div'); b.className = 'plan-content menu-item day-item';
+      const s = document.createElement('span'); s.textContent = pl.name; b.append(s);
+      row.append(b); box.append(row);
+      $('day-dialog').hidden = false;
+      return;
+    }
     const day = e.target.closest('.cal-day.trained');
     if (!day) return;
     if (!sessions.some(s => s.date === day.dataset.date)) return;
@@ -3594,8 +4633,13 @@
     $('day-dialog').hidden = false;
   });
   $('day-close').addEventListener('click', () => { $('day-dialog').hidden = true; });
+  $('day-dialog').addEventListener('touchmove', e => { e.preventDefault(); }, { passive: false });
+  $('day-dialog').addEventListener('click', e => { if (e.target === $('day-dialog')) $('day-dialog').hidden = true; });
   $('edit-workout').addEventListener('click', () => {
     const i = workoutIndex;
+    workoutSnap = snapshotWorkout(); workoutSnapScroll = $('workout').scrollTop;
+    workoutRanges = Object.fromEntries(plans[i].exercises.map(e => [e.name, rangeText(e.range)]));
+    persistWorkout();
     closeKeypad();
     $('workout').hidden = true; document.body.classList.remove('workout-open');
     openEditor(i);
@@ -3603,18 +4647,16 @@
   });
   $('start-yes').addEventListener('click', () => {
     const i = pendingStart; pendingStart = null; slideClose($('start-dialog'));
-    if (i !== null) { openWorkout(i); workoutStart = Date.now(); startTimer(); }
+    if (i !== null) { openWorkout(i); workoutStart = Date.now(); startTimer(); persistWorkout(); }
   });
   $('start-cancel').addEventListener('click', () => { pendingStart = null; slideClose($('start-dialog')); });
   $('start-dialog').addEventListener('click', e => { if (e.target === $('start-dialog')) { pendingStart = null; slideClose($('start-dialog')); } });
   $('finish-dialog').addEventListener('click', e => { if (e.target === $('finish-dialog')) slideClose($('finish-dialog')); });
-  $('new-ex-btn').addEventListener('click', () => { $('new-ex').hidden = false; $('new-ex-name').focus(); });
+  $('filter-btn').addEventListener('click', () => { $('chips').hidden = !$('chips').hidden; syncFilterBtn(); });
+  $('new-ex-cancel').addEventListener('click', closeNewEx);
+  $('newex-dialog').addEventListener('click', e => { if (e.target === $('newex-dialog')) closeNewEx(); });
   const exExists = n => allEx().some(e => e.toLowerCase() === n.toLowerCase());
-  $('new-ex-name').addEventListener('input', () => {
-    const n = $('new-ex-name').value.trim(), dup = !!n && exExists(n);
-    $('new-ex-add').disabled = !n || dup;
-    $('new-ex-hint').hidden = !dup;
-  });
+  $('new-ex-name').addEventListener('input', checkNewEx);
   $('stats-reset').addEventListener('click', () => {
     const name = volName;
     if (!name) return;
@@ -3673,7 +4715,21 @@
 
   if (needStore) store();
   render();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistWorkout(); else renderStartCard(); });
+  window.addEventListener('pagehide', persistWorkout);
+  restoreActiveWorkout();
 
+  // Pfeil „ganz nach unten“: wirklich bis ans Ende scrollen (inkl. Speichern-Knopf und Abstand darunter)
+  (function () {
+    const old = $('to-bottom');
+    const btn = old.cloneNode(true);
+    old.replaceWith(btn);
+    btn.addEventListener('click', () => {
+      const w = $('workout');
+      w.scrollTo({ top: w.scrollHeight, behavior: 'smooth' });
+      setTimeout(() => { if (w.scrollTop + w.clientHeight < w.scrollHeight - 2) w.scrollTop = w.scrollHeight; }, 600);
+    });
+  })();
   if (!window.claude) $('backup-btn').hidden = false;
   function lastBackupText() {
     let t = null;
