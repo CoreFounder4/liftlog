@@ -1773,16 +1773,7 @@
   let sessions = [];
   try { sessions = JSON.parse(kv.getItem(SESS_KEY)) || []; } catch (e) { sessions = []; }
   const dateKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  // Reparatur: Training, das über Nacht/mehrere Tage lief, gehört zum Starttag (at = Ende, dur = Dauer)
-  (function () {
-    let fixed = false;
-    sessions.forEach(x => {
-      if (x && x.dur > 12 * 3600000 && x.at && !x.fixedStart) {
-        x.at = x.at - x.dur; x.date = dateKey(new Date(x.at)); x.fixedStart = true; fixed = true;
-      }
-    });
-    if (fixed) { try { kv.setItem(SESS_KEY, JSON.stringify(sessions)); } catch (e) {} }
-  })();
+  // at und date sind immer der Start des Trainings, dur die Dauer – egal wie lange es offen war
   function saveWorkout() {
     const plan = plans[workoutIndex];
     if (!plan) return;
